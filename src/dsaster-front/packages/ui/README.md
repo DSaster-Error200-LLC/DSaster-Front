@@ -1,11 +1,9 @@
 # @dsaster/ui
 
-The [Ticket DSaster design system](https://claude.ai/artifact/22RectHgNCVgSiKYGmPEfa)
-as a React component library: design tokens, thirteen components and the
-icon set, shared by every Ticket DSaster front end.
+The Ticket DSaster design system as a React component library: design tokens,
+thirteen components and the icon set, shared by every Ticket DSaster front end.
 
-The design system artifact is the source of truth for tokens, voice and
-component usage. This package implements it; it does not redefine it. When the
+The design system is the source of truth for tokens, voice and component usage. This package implements it; it does not redefine it. When the
 two disagree, fix the package.
 
 ## Contents
@@ -102,7 +100,7 @@ Use the design-system names, never raw values:
 
 ## Keeping it in sync with the design system
 
-1. Copy the artifact's `project/tokens.json` over `tokens.json`.
+1. Copy the design system's `project/tokens.json` over `tokens.json`.
 2. Run `pnpm --filter @dsaster/ui tokens` from `src/dsaster-front/` (or
    `pnpm tokens` inside this folder). This rewrites `src/styles/tokens.css` and
    `src/styles/tailwind.css`.

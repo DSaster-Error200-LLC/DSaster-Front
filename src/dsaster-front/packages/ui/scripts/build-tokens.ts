@@ -1,9 +1,8 @@
 /**
  * Generates src/styles/tokens.css and src/styles/tailwind.css from tokens.json.
  *
- * tokens.json is copied verbatim from the Ticket DSaster design system
- * (https://claude.ai/artifact/22RectHgNCVgSiKYGmPEfa). Run `pnpm tokens`
- * after updating it; never edit the generated files by hand.
+ * tokens.json is copied verbatim from the Ticket DSaster design system. Run
+ * `pnpm tokens` after updating it; never edit the generated files by hand.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
