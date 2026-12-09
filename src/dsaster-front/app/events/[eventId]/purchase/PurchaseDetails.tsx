@@ -3,18 +3,17 @@ import { Icon } from "@dsaster/ui";
 import type { Event } from "@/api/search";
 import PurchaseForm from "@/app/events/[eventId]/purchase/PurchaseForm";
 import { formatEventDate } from "@/app/lib/date";
-import type { Buyer } from "@/app/lib/start-checkout";
 
 interface PurchaseDetailsProps {
   readonly event: Event;
-  readonly buyer: Buyer;
   readonly onContinue: () => void;
+  readonly onSessionExpired: () => void;
 }
 
 export default function PurchaseDetails({
   event,
-  buyer,
   onContinue,
+  onSessionExpired,
 }: Readonly<PurchaseDetailsProps>) {
   const { day, month, time } = formatEventDate(event.date);
 
@@ -59,8 +58,8 @@ export default function PurchaseDetails({
       <PurchaseForm
         key={event.id}
         event={event}
-        buyer={buyer}
         onContinue={onContinue}
+        onSessionExpired={onSessionExpired}
       />
     </article>
   );

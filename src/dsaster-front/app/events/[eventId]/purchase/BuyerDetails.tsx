@@ -10,11 +10,11 @@ import {
   emailFieldError,
   fullNameFieldError,
 } from "@/app/lib/buyer-validation";
-import { startCheckout, type Buyer } from "@/app/lib/start-checkout";
+import { startCheckout } from "@/app/lib/start-checkout";
 
 interface BuyerDetailsProps {
   readonly event: Event;
-  readonly onContinue: (buyer: Buyer) => void;
+  readonly onContinue: (expiresAt: string) => void;
 }
 
 interface FieldErrors {
@@ -36,6 +36,9 @@ export default function BuyerDetails({
   const emailRef = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<"idle" | "pending" | "error">("idle");
+  const [errorMessage, setErrorMessage] = useState(
+    "No se pudo iniciar la compra. Inténtalo de nuevo.",
+  );
   const isPending = status === "pending";
 
   async function submit() {
@@ -58,8 +61,9 @@ export default function BuyerDetails({
     const buyer = { fullName: fullName.value, email: email.value };
     const result = await startCheckout(event.id, buyer);
     if (result.status === "success") {
-      onContinue(buyer);
+      onContinue(result.expiresAt);
     } else {
+      setErrorMessage(result.message);
       setStatus("error");
     }
   }
@@ -120,10 +124,7 @@ export default function BuyerDetails({
           pendingLabel="Iniciando…"
         />
 
-        <PurchaseError
-          hasError={status === "error"}
-          message="No se pudo iniciar la compra. Inténtalo de nuevo."
-        />
+        <PurchaseError hasError={status === "error"} message={errorMessage} />
 
         <ButtonLink href={`/events/${event.id}`} variant="secondary" block>
           Volver al evento

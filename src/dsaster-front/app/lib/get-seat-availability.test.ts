@@ -1,31 +1,52 @@
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getAvailableTickets } from "@/api/booking";
+import { getEventSeats } from "@/api/booking";
 import {
   getSeatAvailability,
   SeatStatus,
 } from "@/app/lib/get-seat-availability";
 
-vi.mock("@/api/booking", () => ({ getAvailableTickets: vi.fn() }));
+vi.mock("@/api/booking", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/booking")>()),
+  getEventSeats: vi.fn(),
+}));
 
-const availableTickets = vi.mocked(getAvailableTickets);
+const eventSeats = vi.mocked(getEventSeats);
 
 beforeEach(() => {
-  availableTickets.mockReset();
+  eventSeats.mockReset();
 });
 
 describe("getSeatAvailability", () => {
-  it("maps the documented 200 seats and casts status to the enum", async () => {
-    availableTickets.mockResolvedValueOnce([
-      { ticketId: "seat-1", seatNumber: "A-1", status: "Available", price: 45 },
-      { ticketId: "seat-2", seatNumber: "B-2", status: "Reserved", price: 35 },
-      { ticketId: "seat-3", seatNumber: "C-3", status: "Sold", price: 60 },
-    ] as unknown as Awaited<ReturnType<typeof getAvailableTickets>>);
+  it("maps the documented 200 seats and keeps the price mocked at 0", async () => {
+    eventSeats.mockResolvedValueOnce([
+      {
+        eventSeatId: "seat-1",
+        seatNumber: "A-1",
+        status: "Available",
+        zoneId: "zone-a",
+        price: 65500,
+      },
+      {
+        eventSeatId: "seat-2",
+        seatNumber: "B-2",
+        status: "Reserved",
+        zoneId: "zone-a",
+        price: 3500,
+      },
+      {
+        eventSeatId: "seat-3",
+        seatNumber: "C-3",
+        status: "Sold",
+        zoneId: "zone-a",
+        price: null,
+      },
+    ]);
     const { signal } = new AbortController();
 
     const result = await getSeatAvailability("event-1", signal);
 
-    expect(availableTickets).toHaveBeenCalledWith(
+    expect(eventSeats).toHaveBeenCalledWith(
       "event-1",
       expect.objectContaining({ signal }),
     );
@@ -33,48 +54,20 @@ describe("getSeatAvailability", () => {
       status: "success",
       seats: [
         {
-          ticketId: "seat-1",
-          seatNumber: "A-1",
-          status: SeatStatus.Available,
-          price: 45,
-        },
-        {
-          ticketId: "seat-2",
-          seatNumber: "B-2",
-          status: SeatStatus.Reserved,
-          price: 35,
-        },
-        {
-          ticketId: "seat-3",
-          seatNumber: "C-3",
-          status: SeatStatus.Sold,
-          price: 60,
-        },
-      ],
-    });
-  });
-
-  it("accepts the deployed contract, which names the seat id eventSeatId", async () => {
-    availableTickets.mockResolvedValueOnce([
-      { eventSeatId: "seat-1", seatNumber: "A-1", status: "Available" },
-      { eventSeatId: "seat-2", seatNumber: "A-2", status: "Sold" },
-    ] as unknown as Awaited<ReturnType<typeof getAvailableTickets>>);
-    const { signal } = new AbortController();
-
-    const result = await getSeatAvailability("event-1", signal);
-
-    expect(result).toEqual({
-      status: "success",
-      seats: [
-        {
-          ticketId: "seat-1",
+          eventSeatId: "seat-1",
           seatNumber: "A-1",
           status: SeatStatus.Available,
           price: 0,
         },
         {
-          ticketId: "seat-2",
-          seatNumber: "A-2",
+          eventSeatId: "seat-2",
+          seatNumber: "B-2",
+          status: SeatStatus.Reserved,
+          price: 0,
+        },
+        {
+          eventSeatId: "seat-3",
+          seatNumber: "C-3",
           status: SeatStatus.Sold,
           price: 0,
         },
@@ -83,7 +76,7 @@ describe("getSeatAvailability", () => {
   });
 
   it("reports the documented 404 as a missing event", async () => {
-    availableTickets.mockRejectedValueOnce(
+    eventSeats.mockRejectedValueOnce(
       Object.assign(new AxiosError("Event was not found"), {
         response: { status: 404 },
       }),
@@ -100,7 +93,7 @@ describe("getSeatAvailability", () => {
       response: { status: 500 },
     }),
   ])("reports any other failure as an error: %s", async (failure) => {
-    availableTickets.mockRejectedValueOnce(failure);
+    eventSeats.mockRejectedValueOnce(failure);
 
     await expect(
       getSeatAvailability("event-1", new AbortController().signal),

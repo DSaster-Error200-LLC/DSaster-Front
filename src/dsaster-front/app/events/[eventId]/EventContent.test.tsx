@@ -1,8 +1,9 @@
 import { AxiosError } from "axios";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eventsControllerGetDetails, type Event } from "@/api/search";
+import { releaseSeat, reserveSeat } from "@/api/booking";
 import EventContent from "@/app/events/[eventId]/EventContent";
 import EventPage from "@/app/events/[eventId]/page";
 import PurchasePage from "@/app/events/[eventId]/purchase/page";
@@ -13,11 +14,20 @@ import {
 } from "@/app/lib/get-seat-availability";
 import { startCheckout } from "@/app/lib/start-checkout";
 
+const { mockReplace } = vi.hoisted(() => ({ mockReplace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mockReplace }),
+}));
 vi.mock("@/api/search", () => ({ eventsControllerGetDetails: vi.fn() }));
 vi.mock("@/app/lib/start-checkout", () => ({ startCheckout: vi.fn() }));
 vi.mock("@/app/lib/get-seat-availability", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/get-seat-availability")>()),
   getSeatAvailability: vi.fn(),
+}));
+vi.mock("@/api/booking", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/booking")>()),
+  reserveSeat: vi.fn(),
+  releaseSeat: vi.fn(),
 }));
 
 const event: Event = {
@@ -29,11 +39,25 @@ const event: Event = {
 };
 const getDetails = vi.mocked(eventsControllerGetDetails);
 const getSeats = vi.mocked(getSeatAvailability);
+const reserve = vi.mocked(reserveSeat);
+const release = vi.mocked(releaseSeat);
+
+function futureExpiry(): string {
+  return new Date(Date.now() + 10 * 60_000).toISOString();
+}
 
 beforeEach(() => {
   getDetails.mockReset();
   getSeats.mockReset().mockResolvedValue({ status: "success", seats: [] });
-  vi.mocked(startCheckout).mockReset().mockResolvedValue({ status: "success" });
+  vi.mocked(startCheckout)
+    .mockReset()
+    .mockResolvedValue({ status: "success", expiresAt: futureExpiry() });
+  reserve.mockReset().mockResolvedValue({
+    seatNumber: "A-1",
+    expiresAt: futureExpiry(),
+  });
+  release.mockReset().mockResolvedValue(undefined);
+  mockReplace.mockReset();
 });
 
 async function completeBuyerDetails(user = userEvent.setup()) {
@@ -100,14 +124,14 @@ describe("EventContent", () => {
   it("renders the seat selection flow for the returned event ID", async () => {
     const user = userEvent.setup();
     getDetails.mockResolvedValueOnce(event);
-    getSeats.mockResolvedValueOnce({
+    getSeats.mockResolvedValue({
       status: "success",
       seats: [
         {
-          ticketId: "ticket-1",
+          eventSeatId: "ticket-1",
           seatNumber: "A-1",
           status: SeatStatus.Available,
-          price: 45,
+          price: 0,
         },
       ],
     });
@@ -131,23 +155,19 @@ describe("EventContent", () => {
     expect(
       screen.getByRole("link", { name: "Volver al evento" }),
     ).toHaveAttribute("href", `/events/${event.id}`);
-    expect(
-      screen.getByRole("form", { name: "Selección de asientos" }),
-    ).toBeInTheDocument();
     expect(getDetails).toHaveBeenCalledWith(requestedId, expect.any(Object));
 
     expect(screen.queryByLabelText("Nombre completo")).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText("Correo electrónico"),
     ).not.toBeInTheDocument();
+
     await user.click(
       await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
     );
-    await user.click(screen.getByRole("button", { name: "Reservar asientos" }));
-
-    expect(
-      screen.getByRole("region", { name: "Asientos reservados" }),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(reserve).toHaveBeenCalledWith(event.id, "ticket-1"),
+    );
     expect(
       screen.getByRole("button", { name: "Continuar al pago" }),
     ).toBeInTheDocument();
@@ -280,28 +300,28 @@ describe("EventContent", () => {
 describe("seat availability", () => {
   const seats: Seat[] = [
     {
-      ticketId: "aaaaaaaa-1111-4111-8111-111111111111",
+      eventSeatId: "aaaaaaaa-1111-4111-8111-111111111111",
       seatNumber: "A-1",
       status: SeatStatus.Available,
-      price: 45,
+      price: 0,
     },
     {
-      ticketId: "aaaaaaaa-2222-4222-8222-222222222222",
+      eventSeatId: "aaaaaaaa-2222-4222-8222-222222222222",
       seatNumber: "A-2",
       status: SeatStatus.Available,
-      price: 35,
+      price: 0,
     },
     {
-      ticketId: "bbbbbbbb-3333-4333-8333-333333333333",
+      eventSeatId: "bbbbbbbb-3333-4333-8333-333333333333",
       seatNumber: "B-1",
       status: SeatStatus.Reserved,
-      price: 35,
+      price: 0,
     },
     {
-      ticketId: "cccccccc-4444-4444-8444-444444444444",
+      eventSeatId: "cccccccc-4444-4444-8444-444444444444",
       seatNumber: "C-1",
       status: SeatStatus.Sold,
-      price: 60,
+      price: 0,
     },
   ];
 
@@ -313,7 +333,7 @@ describe("seat availability", () => {
     await completeBuyerDetails();
   }
 
-  it("renders each seat with its number, status color and price", async () => {
+  it("renders each seat with its number, status color and mocked price", async () => {
     getSeats.mockResolvedValueOnce({ status: "success", seats });
     await renderPurchase();
 
@@ -344,12 +364,12 @@ describe("seat availability", () => {
     expect(
       screen.getByRole("checkbox", { name: /C-1, Vendido/ }).closest("label"),
     ).toHaveClass("border-danger");
-    expect(available.closest("label")).toHaveTextContent("€45.00");
+    expect(available.closest("label")).toHaveTextContent("€0.00");
   });
 
-  it("keeps several seats selected at once", async () => {
+  it("reserves on selection and releases on deselection across several seats", async () => {
     const user = userEvent.setup();
-    getSeats.mockResolvedValueOnce({ status: "success", seats });
+    getSeats.mockResolvedValue({ status: "success", seats });
     await renderPurchase();
 
     const first = await screen.findByRole("checkbox", {
@@ -358,15 +378,33 @@ describe("seat availability", () => {
     const second = screen.getByRole("checkbox", { name: /A-2, Disponible/ });
 
     await user.click(first);
+    await waitFor(() =>
+      expect(reserve).toHaveBeenCalledWith(
+        event.id,
+        "aaaaaaaa-1111-4111-8111-111111111111",
+      ),
+    );
     expect(first).toBeChecked();
     expect(screen.getByText("Asiento A-1 seleccionado.")).toBeInTheDocument();
 
     await user.click(second);
+    await waitFor(() =>
+      expect(reserve).toHaveBeenCalledWith(
+        event.id,
+        "aaaaaaaa-2222-4222-8222-222222222222",
+      ),
+    );
     expect(first).toBeChecked();
     expect(second).toBeChecked();
     expect(screen.getByText("2 asientos seleccionados.")).toBeInTheDocument();
 
     await user.click(first);
+    await waitFor(() =>
+      expect(release).toHaveBeenCalledWith(
+        event.id,
+        "aaaaaaaa-1111-4111-8111-111111111111",
+      ),
+    );
     expect(first).not.toBeChecked();
     expect(second).toBeChecked();
     expect(screen.getByText("Asiento A-2 seleccionado.")).toBeInTheDocument();
@@ -381,8 +419,8 @@ describe("seat availability", () => {
     );
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("form", { name: "Selección de asientos" }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: "Continuar al pago" }),
+    ).toBeDisabled();
   });
 
   it("retries the seat request when loading fails", async () => {

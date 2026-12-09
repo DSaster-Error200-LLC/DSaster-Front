@@ -1,7 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@/api/search";
+import { reserveSeat } from "@/api/booking";
 import Checkout from "@/app/events/[eventId]/purchase/Checkout";
 import {
   getSeatAvailability,
@@ -9,10 +10,19 @@ import {
 } from "@/app/lib/get-seat-availability";
 import { startCheckout } from "@/app/lib/start-checkout";
 
+const { mockReplace } = vi.hoisted(() => ({ mockReplace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mockReplace }),
+}));
 vi.mock("@/app/lib/start-checkout", () => ({ startCheckout: vi.fn() }));
 vi.mock("@/app/lib/get-seat-availability", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/get-seat-availability")>()),
   getSeatAvailability: vi.fn(),
+}));
+vi.mock("@/api/booking", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/booking")>()),
+  reserveSeat: vi.fn(),
+  releaseSeat: vi.fn(),
 }));
 
 const event: Event = {
@@ -24,10 +34,22 @@ const event: Event = {
 };
 const start = vi.mocked(startCheckout);
 const getSeats = vi.mocked(getSeatAvailability);
+const reserve = vi.mocked(reserveSeat);
+
+function futureExpiry(): string {
+  return new Date(Date.now() + 10 * 60_000).toISOString();
+}
 
 beforeEach(() => {
-  start.mockReset().mockResolvedValue({ status: "success" });
+  start
+    .mockReset()
+    .mockResolvedValue({ status: "success", expiresAt: futureExpiry() });
   getSeats.mockReset().mockResolvedValue({ status: "success", seats: [] });
+  reserve.mockReset().mockResolvedValue({
+    seatNumber: "A-1",
+    expiresAt: futureExpiry(),
+  });
+  mockReplace.mockReset();
 });
 
 function currentStep() {
@@ -57,6 +79,7 @@ describe("Checkout", () => {
     expect(
       screen.getByRole("link", { name: "Volver al evento" }),
     ).toHaveAttribute("href", `/events/${event.id}`);
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
   });
 
   it("blocks invalid details without calling the API", async () => {
@@ -77,7 +100,7 @@ describe("Checkout", () => {
     expect(currentStep()).toHaveTextContent("Datos");
   });
 
-  it("sends trimmed details and moves to the seat tab without asking for them again", async () => {
+  it("starts the purchase and shows the countdown timer", async () => {
     const user = userEvent.setup();
     render(<Checkout event={event} />);
 
@@ -88,22 +111,23 @@ describe("Checkout", () => {
       email: "ada@example.com",
     });
     expect(currentStep()).toHaveTextContent("Asientos");
+    expect(screen.getByRole("timer")).toBeInTheDocument();
     expect(screen.queryByLabelText("Nombre completo")).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText("Correo electrónico"),
     ).not.toBeInTheDocument();
   });
 
-  it("moves to the payment tab once the seats are reserved", async () => {
+  it("reserves the selected seat and moves to the payment tab", async () => {
     const user = userEvent.setup();
-    getSeats.mockResolvedValueOnce({
+    getSeats.mockResolvedValue({
       status: "success",
       seats: [
         {
-          ticketId: "ticket-1",
+          eventSeatId: "ticket-1",
           seatNumber: "A-1",
           status: SeatStatus.Available,
-          price: 45,
+          price: 0,
         },
       ],
     });
@@ -113,23 +137,26 @@ describe("Checkout", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
     );
-    await user.click(screen.getByRole("button", { name: "Reservar asientos" }));
-    const summary = within(
-      screen.getByRole("region", { name: "Asientos reservados" }),
+    await waitFor(() =>
+      expect(reserve).toHaveBeenCalledWith(event.id, "ticket-1"),
     );
-    expect(summary.getAllByText("€45.00")).toHaveLength(2);
 
-    await user.click(
-      summary.getByRole("button", { name: "Continuar al pago" }),
-    );
+    const continueButton = screen.getByRole("button", {
+      name: "Continuar al pago",
+    });
+    await waitFor(() => expect(continueButton).toBeEnabled());
+    await user.click(continueButton);
 
     expect(currentStep()).toHaveTextContent("Pago");
     expect(screen.getByRole("heading", { name: "Pago" })).toBeInTheDocument();
   });
 
-  it("stays on details when the API fails", async () => {
+  it("stays on details when starting the purchase fails", async () => {
     const user = userEvent.setup();
-    start.mockResolvedValueOnce({ status: "error" });
+    start.mockResolvedValueOnce({
+      status: "error",
+      message: "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
+    });
     render(<Checkout event={event} />);
 
     await user.type(screen.getByLabelText("Nombre completo"), "Ada");
@@ -140,11 +167,29 @@ describe("Checkout", () => {
     await user.click(screen.getByRole("button", { name: "Iniciar compra" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "No se pudo iniciar la compra. Inténtalo de nuevo.",
+      "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
     );
     expect(currentStep()).toHaveTextContent("Datos");
     expect(
       screen.getByRole("button", { name: "Iniciar compra" }),
     ).toBeEnabled();
+  });
+
+  it("informs and returns to the event details when the session expires", async () => {
+    const user = userEvent.setup();
+    start.mockResolvedValue({
+      status: "success",
+      expiresAt: "2000-01-01T00:00:00Z",
+    });
+    render(<Checkout event={event} />);
+
+    await fillBuyerDetails(user);
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(`/events/${event.id}`),
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Tu tiempo para completar la compra terminó.",
+    );
   });
 });
