@@ -54,6 +54,34 @@ describe("getSeatAvailability", () => {
     });
   });
 
+  it("accepts the deployed contract, which names the seat id eventSeatId", async () => {
+    availableTickets.mockResolvedValueOnce([
+      { eventSeatId: "seat-1", seatNumber: "A-1", status: "Available" },
+      { eventSeatId: "seat-2", seatNumber: "A-2", status: "Sold" },
+    ] as unknown as Awaited<ReturnType<typeof getAvailableTickets>>);
+    const { signal } = new AbortController();
+
+    const result = await getSeatAvailability("event-1", signal);
+
+    expect(result).toEqual({
+      status: "success",
+      seats: [
+        {
+          ticketId: "seat-1",
+          seatNumber: "A-1",
+          status: SeatStatus.Available,
+          price: 0,
+        },
+        {
+          ticketId: "seat-2",
+          seatNumber: "A-2",
+          status: SeatStatus.Sold,
+          price: 0,
+        },
+      ],
+    });
+  });
+
   it("reports the documented 404 as a missing event", async () => {
     availableTickets.mockRejectedValueOnce(
       Object.assign(new AxiosError("Event was not found"), {

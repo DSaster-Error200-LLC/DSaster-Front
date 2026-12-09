@@ -22,11 +22,15 @@ export interface Seat {
 }
 
 /**
- * The generated client still describes the old seat contract, which has no
- * price. The mock returns it while the BookingService spec catches up.
- * TODO(BookingService): use the generated `price` field once the spec includes it.
+ * The deployed BookingService has moved past the generated client: it names the
+ * seat id `eventSeatId` (the client still calls it `ticketId`) and it no longer
+ * sends `price`, which now lives in the event's zones. Accept both shapes so the
+ * seat map keeps stable ids (one key per seat) until the client is regenerated.
+ * TODO(BookingService): regenerate the Orval client and drop this bridge.
  */
-type SeatAvailabilityWithPrice = SeatAvailabilityDto & {
+type SeatAvailabilityContract = Omit<SeatAvailabilityDto, "ticketId"> & {
+  readonly ticketId?: string;
+  readonly eventSeatId?: string;
   readonly price?: number;
 };
 
@@ -55,13 +59,15 @@ export async function getSeatAvailability(
 }
 
 function toSeat(seat: SeatAvailabilityDto): Seat {
-  const seatWithPrice = seat as SeatAvailabilityWithPrice;
+  const contract = seat as SeatAvailabilityContract;
   return {
-    ticketId: seat.ticketId,
+    // The seat number is unique within an event, so it keeps the React key and
+    // the selection stable even if neither id is present.
+    ticketId: contract.ticketId ?? contract.eventSeatId ?? seat.seatNumber,
     seatNumber: seat.seatNumber,
     // The spec types `status` as a plain string; cast it to the documented
     // enum values.
     status: seat.status as SeatStatus,
-    price: seatWithPrice.price ?? 0,
+    price: contract.price ?? 0,
   };
 }
