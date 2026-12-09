@@ -303,25 +303,25 @@ describe("seat availability", () => {
       eventSeatId: "aaaaaaaa-1111-4111-8111-111111111111",
       seatNumber: "A-1",
       status: SeatStatus.Available,
-      price: 0,
+      price: 65.5,
     },
     {
       eventSeatId: "aaaaaaaa-2222-4222-8222-222222222222",
       seatNumber: "A-2",
       status: SeatStatus.Available,
-      price: 0,
+      price: 35.5,
     },
     {
       eventSeatId: "bbbbbbbb-3333-4333-8333-333333333333",
       seatNumber: "B-1",
       status: SeatStatus.Reserved,
-      price: 0,
+      price: 20,
     },
     {
       eventSeatId: "cccccccc-4444-4444-8444-444444444444",
       seatNumber: "C-1",
       status: SeatStatus.Sold,
-      price: 0,
+      price: 15,
     },
   ];
 
@@ -333,7 +333,7 @@ describe("seat availability", () => {
     await completeBuyerDetails();
   }
 
-  it("renders each seat with its number, status color and mocked price", async () => {
+  it("renders each seat with its number, status color and price", async () => {
     getSeats.mockResolvedValueOnce({ status: "success", seats });
     await renderPurchase();
 
@@ -364,7 +364,7 @@ describe("seat availability", () => {
     expect(
       screen.getByRole("checkbox", { name: /C-1, Vendido/ }).closest("label"),
     ).toHaveClass("border-danger");
-    expect(available.closest("label")).toHaveTextContent("€0.00");
+    expect(available.closest("label")).toHaveTextContent("US$65.50");
   });
 
   it("reserves on selection and releases on deselection across several seats", async () => {

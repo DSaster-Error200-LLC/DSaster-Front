@@ -33,19 +33,19 @@ const seats: Seat[] = [
     eventSeatId: "seat-1",
     seatNumber: "A-1",
     status: SeatStatus.Available,
-    price: 0,
+    price: 65.5,
   },
   {
     eventSeatId: "seat-2",
     seatNumber: "A-2",
     status: SeatStatus.Available,
-    price: 0,
+    price: 35.5,
   },
   {
     eventSeatId: "seat-3",
     seatNumber: "A-3",
     status: SeatStatus.Sold,
-    price: 0,
+    price: 20,
   },
 ];
 const getSeats = vi.mocked(getSeatAvailability);
@@ -128,14 +128,16 @@ describe("seat selection and reservation", () => {
     expect(first).not.toBeChecked();
   });
 
-  it("shows the mocked €0.00 total and enables continue once a seat is selected", async () => {
+  it("shows the running total and enables continue once a seat is selected", async () => {
     const { onContinue } = renderForm();
 
     const continueButton = screen.getByRole("button", {
       name: "Continuar al pago",
     });
     expect(continueButton).toBeDisabled();
-    expect(screen.getByText("€0.00")).toBeInTheDocument();
+    expect(
+      screen.getByText("US$0.00", { selector: "p.text-mono-m" }),
+    ).toBeInTheDocument();
 
     await pickAvailableSeat();
     await waitFor(() =>
@@ -143,6 +145,9 @@ describe("seat selection and reservation", () => {
     );
 
     expect(screen.getByText("1 asiento seleccionado")).toBeInTheDocument();
+    expect(
+      screen.getByText("US$65.50", { selector: "p.text-mono-m" }),
+    ).toBeInTheDocument();
     await waitFor(() => expect(continueButton).toBeEnabled());
 
     await userEvent.click(continueButton);

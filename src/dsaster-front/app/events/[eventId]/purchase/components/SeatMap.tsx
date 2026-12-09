@@ -155,14 +155,14 @@ export function SeatMap({
                       value={seat.eventSeatId}
                       checked={isSelected}
                       disabled={!isToggleable}
-                      aria-label={`${seat.seatNumber}, ${style.label}, ${formatMoney(seat.price)}`}
+                      aria-label={`${seat.seatNumber}, ${style.label}, ${formatMoney(seat.price, "USD")}`}
                       onChange={() => onToggle(seat)}
                       className="sr-only"
                     />
                     <span className="text-mono-m">{seat.seatNumber}</span>
                     <span className="text-body-s">{style.label}</span>
                     <span className="text-body-s">
-                      {formatMoney(seat.price)}
+                      {formatMoney(seat.price, "USD")}
                     </span>
                   </label>
                 );

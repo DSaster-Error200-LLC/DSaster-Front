@@ -46,7 +46,7 @@ export default function PurchaseForm({
             ? "Actualizando asientos…"
             : selectionLabel(seats.selectedSeats.length)}
         </p>
-        <p className="text-mono-m text-ink">{formatMoney(total)}</p>
+        <p className="text-mono-m text-ink">{formatMoney(total, "USD")}</p>
       </div>
 
       <Button

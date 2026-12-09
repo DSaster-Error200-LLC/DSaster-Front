@@ -5,12 +5,6 @@ import {
   type EventSeatAvailability,
 } from "@/api/booking";
 
-/**
- * BookingService now declares `status` as an enum, so the generated union type
- * (`EventSeatAvailabilityStatus`) is the source of truth. It is re-exported
- * here as `SeatStatus` (both value and type) so the seat map and its tests keep
- * the same `SeatStatus.Available` style.
- */
 export type SeatStatus = EventSeatAvailabilityStatus;
 export const SeatStatus = EventSeatAvailabilityStatus;
 
@@ -18,11 +12,7 @@ export interface Seat {
   readonly eventSeatId: string;
   readonly seatNumber: string;
   readonly status: SeatStatus;
-  /**
-   * Price mocked at 0: pricing and payment are out of scope for this flow. The
-   * API already exposes a nullable `price` (integer thousandths of a US dollar)
-   * on the seat, but it is intentionally not surfaced until payment lands.
-   */
+  /** Price in US dollars; `0` when the API cannot resolve the seat's zone. */
   readonly price: number;
 }
 
@@ -53,6 +43,8 @@ function toSeat(seat: EventSeatAvailability): Seat {
     eventSeatId: seat.eventSeatId,
     seatNumber: seat.seatNumber,
     status: seat.status,
-    price: 0,
+    // BookingService prices are integer thousandths of a US dollar
+    // (65500 is $65.50); a null price means the zone could not be resolved.
+    price: (seat.price ?? 0) / 1000,
   };
 }

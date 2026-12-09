@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 
 describe("getSeatAvailability", () => {
-  it("maps the documented 200 seats and keeps the price mocked at 0", async () => {
+  it("maps the documented 200 seats and converts the API price to dollars", async () => {
     eventSeats.mockResolvedValueOnce([
       {
         eventSeatId: "seat-1",
@@ -57,13 +57,13 @@ describe("getSeatAvailability", () => {
           eventSeatId: "seat-1",
           seatNumber: "A-1",
           status: SeatStatus.Available,
-          price: 0,
+          price: 65.5,
         },
         {
           eventSeatId: "seat-2",
           seatNumber: "B-2",
           status: SeatStatus.Reserved,
-          price: 0,
+          price: 3.5,
         },
         {
           eventSeatId: "seat-3",
