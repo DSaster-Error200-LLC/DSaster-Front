@@ -222,6 +222,55 @@ describe("seat selection and reservation", () => {
     ).toHaveLength(1);
   });
 
+  it("scrolls to the continue button from the floating shortcut", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+      top: 2000,
+      bottom: 2050,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 50,
+      x: 0,
+      y: 2000,
+      toJSON: () => ({}),
+    });
+    const scrollIntoView = vi.fn();
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollIntoView",
+    );
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollIntoView,
+    });
+
+    try {
+      renderForm();
+
+      const shortcut = await screen.findByRole("button", {
+        name: "Ir al final",
+      });
+      await user.click(shortcut);
+
+      expect(scrollIntoView).toHaveBeenCalledWith({
+        behavior: "smooth",
+        block: "center",
+      });
+    } finally {
+      if (originalScrollIntoView) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "scrollIntoView",
+          originalScrollIntoView,
+        );
+      } else {
+        delete (HTMLElement.prototype as { scrollIntoView?: unknown })
+          .scrollIntoView;
+      }
+    }
+  });
+
   it("informs the buyer when a reservation fails", async () => {
     reserve.mockRejectedValueOnce(new Error("Seat conflict"));
     renderForm();
