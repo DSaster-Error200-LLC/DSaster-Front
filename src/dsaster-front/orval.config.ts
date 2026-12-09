@@ -1,6 +1,6 @@
 import { defineConfig } from "orval";
 
-const searchRelease = "v1.0.0";
+const searchRelease = "v1.5.0";
 const bookingRelease = "v2.1.0";
 
 export default defineConfig({
