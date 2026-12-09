@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Notice, StepIndicator } from "@dsaster/ui";
+import { StepIndicator } from "@dsaster/ui";
 import type { Event } from "@/api/search";
+import { TopAlert } from "@/app/components/TopAlert";
 import BuyerDetails from "@/app/events/[eventId]/purchase/BuyerDetails";
 import PurchaseDetails from "@/app/events/[eventId]/purchase/PurchaseDetails";
 import { PurchaseTimer } from "@/app/events/[eventId]/purchase/components";
@@ -44,11 +45,7 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
       </div>
 
       {expired && (
-        <div className="mx-auto max-w-xl px-6 pt-6">
-          <Notice tone="danger">
-            Tu tiempo para completar la compra terminó.
-          </Notice>
-        </div>
+        <TopAlert>Tu tiempo para completar la compra terminó.</TopAlert>
       )}
 
       <div ref={panelRef} tabIndex={-1} className="outline-none">

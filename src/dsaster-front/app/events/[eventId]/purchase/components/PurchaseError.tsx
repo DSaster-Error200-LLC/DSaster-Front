@@ -1,4 +1,4 @@
-import { Notice } from "@dsaster/ui";
+import { TopAlert } from "@/app/components/TopAlert";
 
 interface PurchaseErrorProps {
   readonly hasError: boolean;
@@ -11,5 +11,5 @@ export function PurchaseError({
 }: Readonly<PurchaseErrorProps>) {
   if (!hasError) return null;
 
-  return <Notice tone="danger">{message}</Notice>;
+  return <TopAlert>{message}</TopAlert>;
 }

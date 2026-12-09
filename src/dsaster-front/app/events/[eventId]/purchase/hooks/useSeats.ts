@@ -133,7 +133,7 @@ export function useSeats(eventId: string, onSessionExpired?: () => void) {
 
     if (sessionExpired) {
       pendingRef.current = false;
-      setReservationError("Tu sesión de compra ha expirado.");
+      // The checkout screen owns the expired-session message and navigation.
       onSessionExpired?.();
     } else if (seatLimitReached && confirmed.size > 0) {
       setSeatLimit(confirmed.size);

@@ -1,4 +1,4 @@
-import { Button, Notice, formatMoney } from "@dsaster/ui";
+import { Notice, formatMoney } from "@dsaster/ui";
 import type { SeatsState } from "@/app/events/[eventId]/purchase/hooks/useSeats";
 import { assertNever } from "@/app/lib/assert-never";
 import { SeatStatus, type Seat } from "@/app/lib/get-seat-availability";
@@ -7,7 +7,6 @@ interface SeatMapProps {
   readonly state: SeatsState;
   readonly selectedSeats: readonly Seat[];
   readonly onToggle: (seat: Seat) => void;
-  readonly onRetry: () => void;
   readonly disabled: boolean;
 }
 
@@ -53,7 +52,6 @@ export function SeatMap({
   state,
   selectedSeats,
   onToggle,
-  onRetry,
   disabled,
 }: Readonly<SeatMapProps>) {
   const selectedTicketIds = new Set(
@@ -72,29 +70,6 @@ export function SeatMap({
       {state.status === "loading" && (
         <Notice tone="info" className="mt-(--space-4)">
           Cargando asientos…
-        </Notice>
-      )}
-      {state.status === "missing" && (
-        <Notice tone="danger" className="mt-(--space-4)">
-          No encontramos los asientos de este evento.
-        </Notice>
-      )}
-      {state.status === "error" && (
-        <Notice
-          tone="danger"
-          className="mt-(--space-4)"
-          action={
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onRetry}
-              disabled={disabled}
-            >
-              Reintentar
-            </Button>
-          }
-        >
-          No se pudieron cargar los asientos. Inténtalo de nuevo.
         </Notice>
       )}
       {state.status === "success" &&

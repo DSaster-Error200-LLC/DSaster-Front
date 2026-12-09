@@ -1,7 +1,11 @@
-import { Button, Notice, formatMoney } from "@dsaster/ui";
+import { Button, formatMoney } from "@dsaster/ui";
 import type { Event } from "@/api/search";
+import { TopAlert } from "@/app/components/TopAlert";
 import { SeatMap } from "@/app/events/[eventId]/purchase/components";
-import { useSeats } from "@/app/events/[eventId]/purchase/hooks/useSeats";
+import {
+  useSeats,
+  type SeatsState,
+} from "@/app/events/[eventId]/purchase/hooks/useSeats";
 
 interface PurchaseFormProps {
   readonly event: Event;
@@ -16,6 +20,16 @@ function selectionLabel(count: number): string {
     : `${count} asientos seleccionados`;
 }
 
+function seatLoadError(status: SeatsState["status"]): string | null {
+  if (status === "missing") {
+    return "No encontramos los asientos de este evento.";
+  }
+  if (status === "error") {
+    return "No se pudieron cargar los asientos. Inténtalo de nuevo.";
+  }
+  return null;
+}
+
 export default function PurchaseForm({
   event,
   onContinue,
@@ -23,22 +37,25 @@ export default function PurchaseForm({
 }: Readonly<PurchaseFormProps>) {
   const seats = useSeats(event.id, onSessionExpired);
   const total = seats.selectedSeats.reduce((sum, seat) => sum + seat.price, 0);
+  const loadError = seatLoadError(seats.state.status);
+  const errorMessage = loadError ?? seats.reservationError;
+  const errorAction =
+    seats.state.status === "error" ? (
+      <Button type="button" variant="secondary" size="sm" onClick={seats.retry}>
+        Reintentar
+      </Button>
+    ) : undefined;
 
   return (
     <div lang="es" className="w-full">
+      {errorMessage && <TopAlert action={errorAction}>{errorMessage}</TopAlert>}
+
       <SeatMap
         state={seats.state}
         selectedSeats={seats.selectedSeats}
         onToggle={seats.toggleSeat}
-        onRetry={seats.retry}
         disabled={false}
       />
-
-      {seats.reservationError && (
-        <Notice tone="danger" className="mb-(--space-4)">
-          {seats.reservationError}
-        </Notice>
-      )}
 
       <div className="flex items-center justify-between gap-(--space-3) border-t border-line pt-(--space-4)">
         <p className="text-body text-ink-muted">
