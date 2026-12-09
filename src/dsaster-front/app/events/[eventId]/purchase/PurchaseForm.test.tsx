@@ -47,6 +47,18 @@ const seats: Seat[] = [
     status: SeatStatus.Sold,
     price: 20,
   },
+  {
+    eventSeatId: "seat-4",
+    seatNumber: "A-4",
+    status: SeatStatus.Available,
+    price: 15,
+  },
+  {
+    eventSeatId: "seat-5",
+    seatNumber: "A-5",
+    status: SeatStatus.Available,
+    price: 10,
+  },
 ];
 const getSeats = vi.mocked(getSeatAvailability);
 const reserve = vi.mocked(reserveSeat);
@@ -152,6 +164,62 @@ describe("seat selection and reservation", () => {
 
     await userEvent.click(continueButton);
     expect(onContinue).toHaveBeenCalledOnce();
+  });
+
+  it("explains the seat limit and blocks further selections", async () => {
+    const user = userEvent.setup();
+    reserve.mockImplementation((_eventId, seatId) =>
+      seatId === "seat-5"
+        ? Promise.reject(
+            Object.assign(new AxiosError("Seat limit reached"), {
+              response: {
+                status: 409,
+                data: {
+                  statusCode: "SEAT_LIMIT_REACHED",
+                  message:
+                    "The purchase already holds the maximum number of seats.",
+                },
+              },
+            }),
+          )
+        : Promise.resolve({
+            seatNumber: "A-1",
+            expiresAt: "2026-12-08T12:10:00Z",
+          }),
+    );
+    renderForm();
+
+    for (const name of [
+      /A-1, Disponible/,
+      /A-2, Disponible/,
+      /A-4, Disponible/,
+    ]) {
+      await user.click(await screen.findByRole("checkbox", { name }));
+    }
+    await waitFor(() => expect(reserve).toHaveBeenCalledTimes(3));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Continuar al pago" }),
+      ).toBeEnabled(),
+    );
+
+    const extra = screen.getByRole("checkbox", {
+      name: /A-5, Disponible/,
+    });
+    await user.click(extra);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Has alcanzado el máximo de 3 asientos por compra.",
+    );
+    expect(extra).not.toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: /A-1, Disponible/ }),
+    ).toBeChecked();
+
+    await user.click(extra);
+    expect(
+      reserve.mock.calls.filter(([, seatId]) => seatId === "seat-5"),
+    ).toHaveLength(1);
   });
 
   it("informs the buyer when a reservation fails", async () => {
