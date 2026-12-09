@@ -56,7 +56,9 @@ export function SeatMap({
   onRetry,
   disabled,
 }: Readonly<SeatMapProps>) {
-  const selectedTicketIds = new Set(selectedSeats.map((seat) => seat.ticketId));
+  const selectedTicketIds = new Set(
+    selectedSeats.map((seat) => seat.eventSeatId),
+  );
 
   return (
     <section
@@ -131,33 +133,36 @@ export function SeatMap({
             >
               {state.seats.map((seat) => {
                 const style = statusStyle(seat.status);
-                const isSelected = selectedTicketIds.has(seat.ticketId);
-                const isAvailable =
-                  !disabled && seat.status === SeatStatus.Available;
+                const isSelected = selectedTicketIds.has(seat.eventSeatId);
+                // A selected seat is this purchase's own hold, so it can always
+                // be released; otherwise only available seats can be picked.
+                const isToggleable =
+                  !disabled &&
+                  (seat.status === SeatStatus.Available || isSelected);
 
                 return (
                   <label
-                    key={seat.ticketId}
+                    key={seat.eventSeatId}
                     className={`flex cursor-pointer flex-col items-center gap-(--space-1) rounded-(--radius-md) border px-(--space-2) py-(--space-2) text-center transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${style.tile} ${
                       isSelected
                         ? "ring-2 ring-brand ring-offset-2 ring-offset-surface-000"
                         : ""
-                    } ${isAvailable ? "" : "cursor-not-allowed opacity-70"}`}
+                    } ${isToggleable ? "" : "cursor-not-allowed opacity-70"}`}
                   >
                     <input
                       type="checkbox"
                       name="seats"
-                      value={seat.ticketId}
+                      value={seat.eventSeatId}
                       checked={isSelected}
-                      disabled={!isAvailable}
-                      aria-label={`${seat.seatNumber}, ${style.label}, ${formatMoney(seat.price)}`}
+                      disabled={!isToggleable}
+                      aria-label={`${seat.seatNumber}, ${style.label}, ${formatMoney(seat.price, "USD")}`}
                       onChange={() => onToggle(seat)}
                       className="sr-only"
                     />
                     <span className="text-mono-m">{seat.seatNumber}</span>
                     <span className="text-body-s">{style.label}</span>
                     <span className="text-body-s">
-                      {formatMoney(seat.price)}
+                      {formatMoney(seat.price, "USD")}
                     </span>
                   </label>
                 );

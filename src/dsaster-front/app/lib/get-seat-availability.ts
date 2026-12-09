@@ -1,52 +1,36 @@
 import { isAxiosError } from "axios";
-import { getAvailableTickets, type SeatAvailabilityDto } from "@/api/booking";
+import {
+  EventSeatAvailabilityStatus,
+  getEventSeats,
+  type EventSeatAvailability,
+} from "@/api/booking";
 
-/**
- * BookingService documents `status` as a plain string whose values are
- * 'Available', 'Reserved' or 'Sold', so Orval cannot generate a union for it.
- * TODO(BookingService): drop the cast below once the spec declares `status`
- * as an enum and Orval generates the type for us.
- */
-export enum SeatStatus {
-  Available = "Available",
-  Reserved = "Reserved",
-  Sold = "Sold",
-}
+export type SeatStatus = EventSeatAvailabilityStatus;
+export const SeatStatus = EventSeatAvailabilityStatus;
 
 export interface Seat {
-  readonly ticketId: string;
+  readonly eventSeatId: string;
   readonly seatNumber: string;
   readonly status: SeatStatus;
-  /** Price of this seat in EUR, as returned by the (mocked) endpoint. */
+  /** Price in US dollars; `0` when the API cannot resolve the seat's zone. */
   readonly price: number;
 }
-
-/**
- * The generated client still describes the old seat contract, which has no
- * price. The mock returns it while the BookingService spec catches up.
- * TODO(BookingService): use the generated `price` field once the spec includes it.
- */
-type SeatAvailabilityWithPrice = SeatAvailabilityDto & {
-  readonly price?: number;
-};
 
 export type GetSeatAvailabilityResult =
   | { readonly status: "missing" | "error" }
   | { readonly status: "success"; readonly seats: Seat[] };
 
 /**
- * Fetches the seat availability (GET /events/{eventId}/tickets) for an event,
- * mapping the documented responses: 200 with the seat list, 404 when the event
- * is unknown to the BookingService, anything else as a generic failure.
+ * Fetches the seat status (GET /events/{eventId}/tickets) for an event, mapping
+ * the documented responses: 200 with the seat list, 404 when the event is
+ * unknown to the BookingService, anything else as a generic failure.
  */
 export async function getSeatAvailability(
   eventId: string,
   signal: AbortSignal,
 ): Promise<GetSeatAvailabilityResult> {
   try {
-    const seats = await getAvailableTickets(eventId, {
-      signal,
-    });
+    const seats = await getEventSeats(eventId, { signal });
     return { status: "success", seats: seats.map(toSeat) };
   } catch (error) {
     const status = isAxiosError(error) ? error.response?.status : undefined;
@@ -54,14 +38,13 @@ export async function getSeatAvailability(
   }
 }
 
-function toSeat(seat: SeatAvailabilityDto): Seat {
-  const seatWithPrice = seat as SeatAvailabilityWithPrice;
+function toSeat(seat: EventSeatAvailability): Seat {
   return {
-    ticketId: seat.ticketId,
+    eventSeatId: seat.eventSeatId,
     seatNumber: seat.seatNumber,
-    // The spec types `status` as a plain string; cast it to the documented
-    // enum values.
-    status: seat.status as SeatStatus,
-    price: seatWithPrice.price ?? 0,
+    status: seat.status,
+    // BookingService prices are integer thousandths of a US dollar
+    // (65500 is $65.50); a null price means the zone could not be resolved.
+    price: (seat.price ?? 0) / 1000,
   };
 }

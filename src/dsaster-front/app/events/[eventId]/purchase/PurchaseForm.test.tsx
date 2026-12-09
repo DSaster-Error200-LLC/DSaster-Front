@@ -1,18 +1,24 @@
-import { render, screen, within } from "@testing-library/react";
+import { AxiosError } from "axios";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@/api/search";
+import { releaseSeat, reserveSeat } from "@/api/booking";
 import PurchaseForm from "@/app/events/[eventId]/purchase/PurchaseForm";
 import {
   getSeatAvailability,
   SeatStatus,
   type Seat,
 } from "@/app/lib/get-seat-availability";
-import type { Buyer } from "@/app/lib/start-checkout";
 
 vi.mock("@/app/lib/get-seat-availability", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/get-seat-availability")>()),
   getSeatAvailability: vi.fn(),
+}));
+vi.mock("@/api/booking", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/booking")>()),
+  reserveSeat: vi.fn(),
+  releaseSeat: vi.fn(),
 }));
 
 const event: Event = {
@@ -22,144 +28,154 @@ const event: Event = {
   date: "2026-10-18T20:30:00Z",
   venue: { name: "Recinto del backend", location: "Ciudad del backend" },
 };
-const buyer: Buyer = { fullName: "Ada Lovelace", email: "ada@example.com" };
 const seats: Seat[] = [
   {
-    ticketId: "ticket-1",
+    eventSeatId: "seat-1",
     seatNumber: "A-1",
     status: SeatStatus.Available,
-    price: 45,
+    price: 65.5,
   },
   {
-    ticketId: "ticket-2",
+    eventSeatId: "seat-2",
     seatNumber: "A-2",
     status: SeatStatus.Available,
-    price: 35,
+    price: 35.5,
   },
   {
-    ticketId: "ticket-3",
+    eventSeatId: "seat-3",
     seatNumber: "A-3",
     status: SeatStatus.Sold,
-    price: 60,
+    price: 20,
   },
 ];
 const getSeats = vi.mocked(getSeatAvailability);
+const reserve = vi.mocked(reserveSeat);
+const release = vi.mocked(releaseSeat);
 
 beforeEach(() => {
   getSeats.mockReset().mockResolvedValue({ status: "success", seats });
+  reserve.mockReset().mockResolvedValue({
+    seatNumber: "A-1",
+    expiresAt: "2026-12-08T12:10:00Z",
+  });
+  release.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderForm() {
+function renderForm(onSessionExpired: () => void = vi.fn()) {
   const onContinue = vi.fn();
-  render(<PurchaseForm event={event} buyer={buyer} onContinue={onContinue} />);
+  render(
+    <PurchaseForm
+      event={event}
+      onContinue={onContinue}
+      onSessionExpired={onSessionExpired}
+    />,
+  );
   return { onContinue };
 }
 
-async function selectTwoSeats() {
+async function pickAvailableSeat() {
   const user = userEvent.setup();
   await user.click(
     await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
   );
-  await user.click(screen.getByRole("checkbox", { name: /A-2, Disponible/ }));
   return user;
 }
 
-describe("seat selection", () => {
-  it("lets the buyer pick several available seats without asking for buyer data", async () => {
+describe("seat selection and reservation", () => {
+  it("only lets available seats be picked and sold seats stay disabled", async () => {
     renderForm();
+
     const group = await screen.findByRole("group", {
       name: "Elige tus asientos",
     });
-
-    expect(
-      screen.queryByLabelText("Correo electrónico"),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Nombre completo")).not.toBeInTheDocument();
     expect(
       within(group).getByRole("checkbox", { name: /A-3, Vendido/ }),
     ).toBeDisabled();
-
-    const user = await selectTwoSeats();
-
     expect(
-      screen.getByRole("checkbox", { name: /A-1, Disponible/ }),
-    ).toBeChecked();
-    expect(
-      screen.getByRole("checkbox", { name: /A-2, Disponible/ }),
-    ).toBeChecked();
-    expect(screen.getByText("2 asientos seleccionados.")).toBeInTheDocument();
-    expect(screen.getByText("€80.00")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Reservar asientos" }),
+      within(group).getByRole("checkbox", { name: /A-1, Disponible/ }),
     ).toBeEnabled();
-
-    await user.click(screen.getByRole("checkbox", { name: /A-2, Disponible/ }));
-    expect(
-      screen.getByRole("checkbox", { name: /A-2, Disponible/ }),
-    ).not.toBeChecked();
-    expect(screen.getByText("1 asiento seleccionado")).toBeInTheDocument();
   });
 
-  it("logs the reservation values and shows each seat price plus the total", async () => {
-    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+  it("reserves a newly selected seat and releases it when deselected", async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    const first = await screen.findByRole("checkbox", {
+      name: /A-1, Disponible/,
+    });
+    await user.click(first);
+
+    await waitFor(() =>
+      expect(reserve).toHaveBeenCalledWith(event.id, "seat-1"),
+    );
+    expect(first).toBeChecked();
+
+    // Wait for the refresh to settle before toggling again.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Continuar al pago" }),
+      ).toBeEnabled(),
+    );
+
+    await user.click(first);
+    await waitFor(() =>
+      expect(release).toHaveBeenCalledWith(event.id, "seat-1"),
+    );
+    expect(first).not.toBeChecked();
+  });
+
+  it("shows the running total and enables continue once a seat is selected", async () => {
     const { onContinue } = renderForm();
-    const user = await selectTwoSeats();
 
-    await user.click(screen.getByRole("button", { name: "Reservar asientos" }));
-
-    expect(info).toHaveBeenCalledExactlyOnceWith(
-      "[reserve-seats] valores que se enviarían:",
-      {
-        eventId: event.id,
-        buyer,
-        seats: [
-          { ticketId: "ticket-1", seatNumber: "A-1", price: 45 },
-          { ticketId: "ticket-2", seatNumber: "A-2", price: 35 },
-        ],
-        total: 80,
-      },
-    );
-
-    const summary = within(
-      screen.getByRole("region", { name: "Asientos reservados" }),
-    );
-    expect(summary.getByText("Asiento A-1")).toBeInTheDocument();
-    expect(summary.getByText("€45.00")).toBeInTheDocument();
-    expect(summary.getByText("Asiento A-2")).toBeInTheDocument();
-    expect(summary.getByText("€35.00")).toBeInTheDocument();
-    expect(summary.getByText("Total (2 asientos)")).toBeInTheDocument();
-    expect(summary.getByText("€80.00")).toBeInTheDocument();
+    const continueButton = screen.getByRole("button", {
+      name: "Continuar al pago",
+    });
+    expect(continueButton).toBeDisabled();
     expect(
-      screen.getByRole("checkbox", { name: /A-1, Disponible/ }),
-    ).toBeDisabled();
+      screen.getByText("US$0.00", { selector: "p.text-mono-m" }),
+    ).toBeInTheDocument();
 
-    await user.click(
-      summary.getByRole("button", { name: "Continuar al pago" }),
+    await pickAvailableSeat();
+    await waitFor(() =>
+      expect(reserve).toHaveBeenCalledWith(event.id, "seat-1"),
     );
+
+    expect(screen.getByText("1 asiento seleccionado")).toBeInTheDocument();
+    expect(
+      screen.getByText("US$65.50", { selector: "p.text-mono-m" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(continueButton).toBeEnabled());
+
+    await userEvent.click(continueButton);
     expect(onContinue).toHaveBeenCalledOnce();
   });
 
-  it("lets the buyer repick seats after reserving them", async () => {
+  it("informs the buyer when a reservation fails", async () => {
+    reserve.mockRejectedValueOnce(new Error("Seat conflict"));
     renderForm();
-    const user = await selectTwoSeats();
-    await user.click(screen.getByRole("button", { name: "Reservar asientos" }));
 
-    await user.click(screen.getByRole("button", { name: "Cambiar asientos" }));
+    await pickAvailableSeat();
 
-    expect(
-      screen.queryByRole("region", { name: "Asientos reservados" }),
-    ).not.toBeInTheDocument();
-    const first = screen.getByRole("checkbox", { name: /A-1, Disponible/ });
-    expect(first).toBeEnabled();
-    expect(first).toBeChecked();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No se pudieron actualizar tus asientos.",
+    );
+  });
 
-    await user.click(first);
-    await user.click(screen.getByRole("checkbox", { name: /A-3, Vendido/ }));
-    expect(first).not.toBeChecked();
-    expect(screen.getByText("1 asiento seleccionado")).toBeInTheDocument();
+  it("reports a 401 as an expired session", async () => {
+    const onSessionExpired = vi.fn();
+    reserve.mockRejectedValueOnce(
+      Object.assign(new AxiosError("Session expired"), {
+        response: { status: 401 },
+      }),
+    );
+    renderForm(onSessionExpired);
+
+    await pickAvailableSeat();
+
+    await waitFor(() => expect(onSessionExpired).toHaveBeenCalledOnce());
   });
 });
