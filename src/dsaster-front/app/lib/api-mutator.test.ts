@@ -33,7 +33,7 @@ describe("API clients", () => {
   it.each([
     {
       name: "booking",
-      baseURL: "/api/booking",
+      baseURL: "/booking",
       request: (adapter: AxiosAdapter) =>
         bookingInstance<string>({ url: "/test", method: "GET", adapter }),
     },

@@ -14,7 +14,7 @@ function createApiAxios(baseURL: string) {
   return instance;
 }
 
-const bookingAxios = createApiAxios("/api/booking");
+const bookingAxios = createApiAxios("/booking");
 const searchAxios = createApiAxios("/api/search");
 
 export function bookingInstance<T>(
