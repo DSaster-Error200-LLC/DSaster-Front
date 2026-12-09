@@ -25,8 +25,10 @@ const nextConfig: NextConfig = {
       ...(search
         ? [{ source: "/api/search/:path*", destination: `${search}/:path*` }]
         : []),
+      // Booking scopes its purchase cookie to /booking, so the browser must call
+      // the proxy under that same prefix or the cookie is not sent.
       ...(booking
-        ? [{ source: "/api/booking/:path*", destination: `${booking}/:path*` }]
+        ? [{ source: "/booking/:path*", destination: `${booking}/:path*` }]
         : []),
     ];
   },
