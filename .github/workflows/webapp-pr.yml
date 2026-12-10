@@ -59,6 +59,7 @@ jobs:
         run: |
           cp api/search.ts "$RUNNER_TEMP/search.ts"
           cp api/booking.ts "$RUNNER_TEMP/booking.ts"
+          cp api/venue.ts "$RUNNER_TEMP/venue.ts"
           pnpm api
 
           if ! diff -u --strip-trailing-cr "$RUNNER_TEMP/search.ts" api/search.ts; then
@@ -68,5 +69,10 @@ jobs:
 
           if ! diff -u --strip-trailing-cr "$RUNNER_TEMP/booking.ts" api/booking.ts; then
             echo "::error file=src/dsaster-front/api/booking.ts::Generated Orval client is out of date. Regenerate and commit the updated file."
+            exit 1
+          fi
+
+          if ! diff -u --strip-trailing-cr "$RUNNER_TEMP/venue.ts" api/venue.ts; then
+            echo "::error file=src/dsaster-front/api/venue.ts::Generated Orval client is out of date. Regenerate and commit the updated file."
             exit 1
           fi
