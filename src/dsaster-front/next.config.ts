@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const DEFAULT_SEARCH_API_URL = "http://localhost:5201";
 const DEFAULT_BOOKING_API_URL = "http://localhost:5283";
+const DEFAULT_VENUE_API_URL = "http://localhost:5284";
 
 function stripTrailingSlashes(value: string) {
   let url = value.trim();
@@ -20,6 +21,9 @@ const nextConfig: NextConfig = {
     const booking = stripTrailingSlashes(
       process.env.BOOKING_API_URL ?? DEFAULT_BOOKING_API_URL,
     );
+    const venue = stripTrailingSlashes(
+      process.env.VENUE_API_URL ?? DEFAULT_VENUE_API_URL,
+    );
 
     return [
       ...(search
@@ -29,6 +33,9 @@ const nextConfig: NextConfig = {
       // the proxy under that same prefix or the cookie is not sent.
       ...(booking
         ? [{ source: "/booking/:path*", destination: `${booking}/:path*` }]
+        : []),
+      ...(venue
+        ? [{ source: "/venues/:path*", destination: `${venue}/:path*` }]
         : []),
     ];
   },

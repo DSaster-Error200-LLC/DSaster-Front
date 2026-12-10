@@ -7,6 +7,7 @@ export const mockEvents: readonly Event[] = [
     artist: "Rosalía",
     date: "2026-10-15T21:00:00Z",
     venue: {
+      id: "venue-11111111-1111-1111-1111-111111111111",
       name: "WiZink Center",
       location: "Madrid",
     },
@@ -17,6 +18,7 @@ export const mockEvents: readonly Event[] = [
     artist: "Taylor Swift",
     date: "2026-11-20T19:30:00Z",
     venue: {
+      id: "venue-11111111-1111-1111-1111-111111111112",
       name: "Estadio Santiago Bernabéu",
       location: "Madrid",
     },
@@ -27,6 +29,7 @@ export const mockEvents: readonly Event[] = [
     artist: "C. Tangana",
     date: "2026-12-05T20:00:00Z",
     venue: {
+      id: "venue-11111111-1111-1111-1111-111111111113",
       name: "Palau Sant Jordi",
       location: "Barcelona",
     },

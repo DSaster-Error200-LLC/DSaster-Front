@@ -35,7 +35,11 @@ const event: Event = {
   name: "Evento del backend",
   artist: "Artista del backend",
   date: "2026-10-18T20:30:00Z",
-  venue: { name: "Recinto del backend", location: "Ciudad del backend" },
+  venue: {
+    id: "venue-1",
+    name: "Recinto del backend",
+    location: "Ciudad del backend",
+  },
 };
 const getDetails = vi.mocked(eventsControllerGetDetails);
 const getSeats = vi.mocked(getSeatAvailability);

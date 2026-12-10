@@ -11,17 +11,18 @@ Create `.env.local` in this application directory and override the default servi
 ```dotenv
 SEARCH_API_URL=http://localhost:5201
 BOOKING_API_URL=http://localhost:5283
+VENUE_API_URL=http://localhost:5284
 ```
 
 If these variables are not set, the app falls back to the local development endpoints above.
 They stay on the server; do not prefix them with `NEXT_PUBLIC_`.
 
-Generated browser clients use `/booking` for Booking and `/api/search` for
-Search. Next.js rewrites forward those requests to the corresponding service,
-removing the proxy prefix. Booking's purchase cookie is scoped to `/booking`, so
-its proxy must keep that prefix for the cookie to be sent. Only configured
-services get a proxy rewrite. Configure the variables for available services in
-the deployment build environment and rebuild when service URLs change.
+Generated browser clients use `/booking` for Booking, `/api/search` for Search,
+and `/venues` for Venue. Next.js rewrites forward those requests to the
+corresponding service. Booking's purchase cookie is scoped to `/booking`, so its
+proxy must keep that prefix for the cookie to be sent. Configure the variables
+for available services in the deployment build environment and rebuild when
+service URLs change.
 
 After changing API schemas or mutator configuration, regenerate clients with
 `pnpm api`. Do not edit files under `api/` manually. API functions return response
@@ -39,12 +40,13 @@ Install Docker and start its daemon. Run the following commands from
 `src/dsaster-front/`, where the `Dockerfile` is located.
 
 Build the production image, replacing the example URLs with service addresses
-reachable from the container. Either or both build arguments may be omitted:
+reachable from the container. Any of the build arguments may be omitted:
 
 ```bash
 docker build \
   --build-arg BOOKING_API_URL=https://your-booking-host \
   --build-arg SEARCH_API_URL=https://your-search-host \
+  --build-arg VENUE_API_URL=https://your-venue-host \
   -t dsaster-front .
 ```
 

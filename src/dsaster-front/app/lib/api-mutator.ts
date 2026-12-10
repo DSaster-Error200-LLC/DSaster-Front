@@ -16,6 +16,7 @@ function createApiAxios(baseURL: string) {
 
 const bookingAxios = createApiAxios("/booking");
 const searchAxios = createApiAxios("/api/search");
+const venueAxios = createApiAxios("/venues");
 
 export function bookingInstance<T>(
   config: AxiosRequestConfig,
@@ -29,4 +30,11 @@ export function searchInstance<T>(
   options?: AxiosRequestConfig,
 ): Promise<T> {
   return searchAxios<T>({ ...config, ...options }).then(({ data }) => data);
+}
+
+export function venueInstance<T>(
+  config: AxiosRequestConfig,
+  options?: AxiosRequestConfig,
+): Promise<T> {
+  return venueAxios<T>({ ...config, ...options }).then(({ data }) => data);
 }
