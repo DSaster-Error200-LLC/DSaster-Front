@@ -19,7 +19,12 @@ import {
   formatExpiry,
   isAmex,
 } from "@/app/lib/card-validation";
-import { authorizeCard, payPurchase, requestPaymentToken } from "@/app/lib/pay";
+import {
+  authorizeCard,
+  payPurchase,
+  requestPaymentToken,
+  type RequestPaymentTokenResult,
+} from "@/app/lib/pay";
 
 interface PaymentDetailsProps {
   readonly event: Event;
@@ -102,6 +107,12 @@ export default function PaymentDetails({
   const isVoid = status === "void";
 
   const [tokenAttempt, setTokenAttempt] = useState(0);
+  // One POST /startpayment per attempt: Strict Mode runs the effect twice, and
+  // two concurrent calls race at Payment's /init (502, or a replaced token).
+  const tokenRequest = useRef<{
+    readonly attempt: number;
+    readonly result: Promise<RequestPaymentTokenResult>;
+  }>(null);
   const [amex, setAmex] = useState(false);
   const cvvLength = cardCvvLength(amex);
 
@@ -113,7 +124,13 @@ export default function PaymentDetails({
 
   useEffect(() => {
     let active = true;
-    void requestPaymentToken().then((result) => {
+    if (tokenRequest.current?.attempt !== tokenAttempt) {
+      tokenRequest.current = {
+        attempt: tokenAttempt,
+        result: requestPaymentToken(),
+      };
+    }
+    void tokenRequest.current.result.then((result) => {
       if (!active) return;
       if (result.status === "expired") onSessionExpired();
       else if (result.status === "error") setTokenState(result);

@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -93,7 +94,7 @@ async function fillBuyerDetails(user = userEvent.setup()) {
   await screen.findByRole("heading", { name: "Seleccionar Asiento" });
 }
 
-async function goToPayment(user = userEvent.setup()) {
+async function goToPayment(user = userEvent.setup(), strict = false) {
   getSeats.mockResolvedValue({
     status: "success",
     seats: [
@@ -105,7 +106,8 @@ async function goToPayment(user = userEvent.setup()) {
       },
     ],
   });
-  render(<Checkout event={event} />);
+  const checkout = <Checkout event={event} />;
+  render(strict ? <StrictMode>{checkout}</StrictMode> : checkout);
   await fillBuyerDetails(user);
   await user.click(
     await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
@@ -277,6 +279,12 @@ describe("Checkout", () => {
     expect(screen.getByText("TK-0123456789abcdef")).toBeInTheDocument();
     expect(screen.getByText("Fila A · Asiento A-1")).toBeInTheDocument();
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+  });
+
+  it("asks Booking for the payment token once in Strict Mode", async () => {
+    await goToPayment(userEvent.setup(), true);
+
+    expect(requestToken).toHaveBeenCalledOnce();
   });
 
   it("blocks an invalid card without calling Payment", async () => {

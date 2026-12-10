@@ -12,7 +12,8 @@ import {
   type ErrorResponse as PaymentError,
 } from "@/api/payment";
 
-// Authorize and pay wait on the card provider; the shared 1 s timeout is too short.
+// Start, authorize and pay wait on Payment or the card provider; the shared 1 s
+// timeout is too short (Booking alone waits up to 5 s for Payment's /init).
 const PROVIDER_TIMEOUT_MS = 15_000;
 
 const GENERIC_MESSAGE = "No se pudo completar el pago. Inténtalo de nuevo.";
@@ -41,7 +42,7 @@ function httpStatus(error: unknown): number | undefined {
 /** Asks Booking (POST /startpayment) for the payment token of the held seats. */
 export async function requestPaymentToken(): Promise<RequestPaymentTokenResult> {
   try {
-    const { token } = await startPayment();
+    const { token } = await startPayment({ timeout: PROVIDER_TIMEOUT_MS });
     return { status: "success", token };
   } catch (error) {
     switch (httpStatus(error)) {

@@ -38,6 +38,7 @@ describe("requestPaymentToken", () => {
       status: "success",
       token: "pay_tok_1",
     });
+    expect(start).toHaveBeenCalledWith({ timeout: 15_000 });
   });
 
   it.each([
