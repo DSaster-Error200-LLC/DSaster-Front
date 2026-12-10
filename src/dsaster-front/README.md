@@ -40,7 +40,7 @@ Install Docker and start its daemon. Run the following commands from
 `src/dsaster-front/`, where the `Dockerfile` is located.
 
 Build the production image, replacing the example URLs with service addresses
-reachable from the container. Either or both build arguments may be omitted:
+reachable from the container. Any of the build arguments may be omitted:
 
 ```bash
 docker build \
