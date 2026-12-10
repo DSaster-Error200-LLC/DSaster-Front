@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const DEFAULT_SEARCH_API_URL = "http://localhost:5201";
 const DEFAULT_BOOKING_API_URL = "http://localhost:5283";
 const DEFAULT_VENUE_API_URL = "http://localhost:5284";
+const DEFAULT_PAYMENT_API_URL = "http://localhost:5285";
 
 function stripTrailingSlashes(value: string) {
   let url = value.trim();
@@ -25,8 +26,9 @@ const nextConfig: NextConfig = {
       process.env.VENUE_API_URL ?? DEFAULT_VENUE_API_URL,
     );
 
-    // No default: Payment's local port (3000) is next dev's own port.
-    const payment = stripTrailingSlashes(process.env.PAYMENT_API_URL ?? "");
+    const payment = stripTrailingSlashes(
+      process.env.PAYMENT_API_URL ?? DEFAULT_PAYMENT_API_URL,
+    );
 
     return [
       ...(search

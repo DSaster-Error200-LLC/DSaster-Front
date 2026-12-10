@@ -12,14 +12,11 @@ Create `.env.local` in this application directory and override the default servi
 SEARCH_API_URL=http://localhost:5201
 BOOKING_API_URL=http://localhost:5283
 VENUE_API_URL=http://localhost:5284
-PAYMENT_API_URL=http://localhost:3100
+PAYMENT_API_URL=http://localhost:5285
 ```
 
-If `SEARCH_API_URL` or `BOOKING_API_URL` is not set, the app falls back to the
-local development endpoints above. `PAYMENT_API_URL` has no default: Payment
-listens on port 3000 by default, the same port as `next dev`, so run it on
-another port and set the variable.
-They stay on the server; do not prefix them with `NEXT_PUBLIC_`.
+If a variable is not set, the app falls back to the local development endpoint
+above. They stay on the server; do not prefix them with `NEXT_PUBLIC_`.
 
 Generated browser clients use `/booking` for Booking, `/api/search` for Search,
 `/venues` for Venue and `/payment` for Payment (card authorization). Next.js
