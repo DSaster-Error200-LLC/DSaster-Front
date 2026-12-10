@@ -11,9 +11,13 @@ import {
 } from "@/app/events/[eventId]/purchase/components";
 import {
   cardCvvError,
+  cardCvvLength,
   cardDigits,
   cardExpiryError,
   cardNumberError,
+  formatCardNumber,
+  formatExpiry,
+  isAmex,
 } from "@/app/lib/card-validation";
 import { authorizeCard, payPurchase, requestPaymentToken } from "@/app/lib/pay";
 
@@ -30,15 +34,50 @@ type TokenState =
   | { readonly status: "ready"; readonly token: string }
   | { readonly status: "error"; readonly message: string };
 
-const validators: Record<CardField, (value: string) => string> = {
-  cardNumber: cardNumberError,
-  cardExpiry: cardExpiryError,
-  cardCvv: cardCvvError,
-};
+const cardFields: readonly CardField[] = [
+  "cardNumber",
+  "cardExpiry",
+  "cardCvv",
+];
+// Card data reads best in the monospace face: groups of digits line up.
+const cardInputClass = "[&_input]:font-mono";
 
 const DECLINED_MESSAGE = "Tu tarjeta fue rechazada. Prueba con otra tarjeta.";
 const VOID_MESSAGE =
   "Demasiados intentos de pago. La compra no se puede completar.";
+
+/**
+ * Rewrites the input's value. Typing at the end keeps the caret at the end;
+ * an edit in the middle keeps it after the same number of digits.
+ */
+function reformat(input: HTMLInputElement, format: (value: string) => string) {
+  const { value } = input;
+  const caret = input.selectionStart ?? value.length;
+  const next = format(value);
+  if (next === value) return;
+  input.value = next;
+  if (caret >= value.length) return;
+  const digitsBefore = value.slice(0, caret).replaceAll(/\D/g, "").length;
+  let position = 0;
+  for (
+    let seen = 0;
+    position < next.length && seen < digitsBefore;
+    position++
+  ) {
+    if (/\d/.test(next[position])) seen++;
+  }
+  input.setSelectionRange(position, position);
+}
+
+/** True when the buyer is typing (not deleting) at the end of the field. */
+function isTypingAtEnd(changeEvent: React.ChangeEvent<HTMLInputElement>) {
+  const input = changeEvent.currentTarget;
+  const { inputType } = changeEvent.nativeEvent as InputEvent;
+  return (
+    !inputType?.startsWith("delete") &&
+    input.selectionStart === input.value.length
+  );
+}
 
 export default function PaymentDetails({
   event,
@@ -63,6 +102,14 @@ export default function PaymentDetails({
   const isVoid = status === "void";
 
   const [tokenAttempt, setTokenAttempt] = useState(0);
+  const [amex, setAmex] = useState(false);
+  const cvvLength = cardCvvLength(amex);
+
+  const validators: Record<CardField, (value: string) => string> = {
+    cardNumber: cardNumberError,
+    cardExpiry: (value) => cardExpiryError(value),
+    cardCvv: (value) => cardCvvError(value, amex),
+  };
 
   useEffect(() => {
     let active = true;
@@ -95,13 +142,11 @@ export default function PaymentDetails({
     const inputs = { cardNumber, cardExpiry, cardCvv };
 
     const nextErrors: FieldErrors = {};
-    for (const field of Object.keys(validators) as CardField[]) {
+    for (const field of cardFields) {
       nextErrors[field] = validators[field](inputs[field].value) || undefined;
     }
     setErrors(nextErrors);
-    const firstInvalid = (Object.keys(validators) as CardField[]).find(
-      (field) => nextErrors[field],
-    );
+    const firstInvalid = cardFields.find((field) => nextErrors[field]);
     if (firstInvalid) return inputs[firstInvalid].focus();
 
     setStatus("pending");
@@ -128,14 +173,46 @@ export default function PaymentDetails({
     else fail(payment.message);
   }
 
-  function revalidate(input: HTMLInputElement) {
+  /** Shows a field's error on blur, and clears it as soon as the value is fixed. */
+  function revalidate(input: HTMLInputElement, onBlur = false) {
     const name = input.name as CardField;
-    if (errors[name]) {
-      setErrors({
-        ...errors,
+    if (errors[name] || (onBlur && input.value)) {
+      setErrors((current) => ({
+        ...current,
         [name]: validators[name](input.value) || undefined,
-      });
+      }));
     }
+  }
+
+  function changeCardNumber(changeEvent: React.ChangeEvent<HTMLInputElement>) {
+    const input = changeEvent.currentTarget;
+    reformat(input, formatCardNumber);
+    const digits = cardDigits(input.value);
+    setAmex(isAmex(digits));
+    revalidate(input);
+    // shortcut: moves on at the usual length (15 Amex, 16 others); a 19-digit card can click back.
+    if (
+      isTypingAtEnd(changeEvent) &&
+      digits.length === (isAmex(digits) ? 15 : 16)
+    ) {
+      cardExpiryRef.current?.focus();
+    }
+  }
+
+  function changeExpiry(changeEvent: React.ChangeEvent<HTMLInputElement>) {
+    const input = changeEvent.currentTarget;
+    const typing = isTypingAtEnd(changeEvent);
+    reformat(input, (value) => formatExpiry(value, !typing));
+    revalidate(input);
+    if (typing && input.value.length === 5 && !cardExpiryError(input.value)) {
+      cardCvvRef.current?.focus();
+    }
+  }
+
+  function changeCvv(changeEvent: React.ChangeEvent<HTMLInputElement>) {
+    const input = changeEvent.currentTarget;
+    reformat(input, (value) => value.replaceAll(/\D/g, "").slice(0, 4));
+    revalidate(input);
   }
 
   const disabled = isPending || isVoid || tokenState.status !== "ready";
@@ -190,37 +267,50 @@ export default function PaymentDetails({
           autoComplete="cc-number"
           inputMode="numeric"
           maxLength={23}
+          className={cardInputClass}
           inputRef={cardNumberRef}
           disabled={disabled}
           error={errors.cardNumber}
-          onChange={(changeEvent) => revalidate(changeEvent.currentTarget)}
+          onChange={changeCardNumber}
+          onBlur={(blurEvent) => revalidate(blurEvent.currentTarget, true)}
         />
         <div className="grid grid-cols-2 gap-(--space-4)">
           <PurchaseFormField
             id={id}
             name="cardExpiry"
-            label="Vencimiento"
+            label="Fecha de vencimiento"
             type="text"
             autoComplete="cc-exp"
+            inputMode="numeric"
             placeholder="MM/AA"
             maxLength={5}
+            className={cardInputClass}
             inputRef={cardExpiryRef}
             disabled={disabled}
             error={errors.cardExpiry}
-            onChange={(changeEvent) => revalidate(changeEvent.currentTarget)}
+            onChange={changeExpiry}
+            onBlur={(blurEvent) => revalidate(blurEvent.currentTarget, true)}
           />
           <PurchaseFormField
             id={id}
             name="cardCvv"
             label="CVV"
-            type="password"
+            type="text"
             autoComplete="cc-csc"
             inputMode="numeric"
-            maxLength={4}
+            placeholder={"0".repeat(cvvLength)}
+            hint={
+              amex
+                ? "4 dígitos al frente de la tarjeta."
+                : "3 dígitos al reverso de la tarjeta."
+            }
+            maxLength={cvvLength}
+            className={cardInputClass}
             inputRef={cardCvvRef}
             disabled={disabled}
             error={errors.cardCvv}
-            onChange={(changeEvent) => revalidate(changeEvent.currentTarget)}
+            onChange={changeCvv}
+            onBlur={(blurEvent) => revalidate(blurEvent.currentTarget, true)}
           />
         </div>
 

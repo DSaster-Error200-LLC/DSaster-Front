@@ -126,8 +126,8 @@ async function fillCard(
 ) {
   await user.clear(screen.getByLabelText("Número de tarjeta"));
   await user.type(screen.getByLabelText("Número de tarjeta"), number);
-  await user.clear(screen.getByLabelText("Vencimiento"));
-  await user.type(screen.getByLabelText("Vencimiento"), "12/30");
+  await user.clear(screen.getByLabelText("Fecha de vencimiento"));
+  await user.type(screen.getByLabelText("Fecha de vencimiento"), "12/30");
   await user.clear(screen.getByLabelText("CVV"));
   await user.type(screen.getByLabelText("CVV"), "123");
   await user.click(screen.getByRole("button", { name: "Pagar" }));
@@ -290,6 +290,40 @@ describe("Checkout", () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Número de tarjeta")).toHaveFocus();
     expect(authorize).not.toHaveBeenCalled();
+  });
+
+  it("formats the card as the buyer types and moves to the next field", async () => {
+    const user = userEvent.setup();
+    await goToPayment(user);
+
+    await user.type(
+      screen.getByLabelText("Número de tarjeta"),
+      "4242424242424242",
+    );
+    expect(screen.getByLabelText("Número de tarjeta")).toHaveValue(
+      "4242 4242 4242 4242",
+    );
+    expect(screen.getByLabelText("Fecha de vencimiento")).toHaveFocus();
+
+    await user.keyboard("1230");
+    expect(screen.getByLabelText("Fecha de vencimiento")).toHaveValue("12/30");
+    expect(screen.getByLabelText("CVV")).toHaveFocus();
+  });
+
+  it("asks for the 4-digit code on American Express", async () => {
+    const user = userEvent.setup();
+    await goToPayment(user);
+
+    await user.type(
+      screen.getByLabelText("Número de tarjeta"),
+      "378282246310005",
+    );
+    await user.type(screen.getByLabelText("CVV"), "123");
+    await user.tab();
+
+    expect(
+      screen.getByText("El código de seguridad tiene 4 dígitos."),
+    ).toBeInTheDocument();
   });
 
   it("lets the buyer try another card after a decline", async () => {

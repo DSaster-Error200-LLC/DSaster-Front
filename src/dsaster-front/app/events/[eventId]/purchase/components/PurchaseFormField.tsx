@@ -9,11 +9,14 @@ interface PurchaseFormFieldProps {
   readonly autoComplete: string;
   readonly inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
   readonly placeholder?: string;
+  readonly hint?: string;
+  readonly className?: string;
   readonly maxLength?: number;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly disabled: boolean;
   readonly error?: string;
   readonly onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  readonly onBlur?: (event: React.FocusEvent<HTMLInputElement>) => void;
 }
 
 export function PurchaseFormField({
@@ -24,11 +27,14 @@ export function PurchaseFormField({
   autoComplete,
   inputMode,
   placeholder,
+  hint,
+  className,
   maxLength,
   inputRef,
   disabled,
   error,
   onChange,
+  onBlur,
 }: Readonly<PurchaseFormFieldProps>) {
   return (
     <TextField
@@ -40,11 +46,14 @@ export function PurchaseFormField({
       autoComplete={autoComplete}
       inputMode={inputMode}
       placeholder={placeholder}
+      hint={hint}
+      className={className}
       required
       maxLength={maxLength ?? (type === "email" ? 254 : undefined)}
       disabled={disabled}
       error={error}
       onChange={onChange}
+      onBlur={onBlur}
     />
   );
 }
