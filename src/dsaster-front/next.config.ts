@@ -25,6 +25,9 @@ const nextConfig: NextConfig = {
       process.env.VENUE_API_URL ?? DEFAULT_VENUE_API_URL,
     );
 
+    // No default: Payment's local port (3000) is next dev's own port.
+    const payment = stripTrailingSlashes(process.env.PAYMENT_API_URL ?? "");
+
     return [
       ...(search
         ? [{ source: "/api/search/:path*", destination: `${search}/:path*` }]
@@ -36,6 +39,9 @@ const nextConfig: NextConfig = {
         : []),
       ...(venue
         ? [{ source: "/venues/:path*", destination: `${venue}/:path*` }]
+        : []),
+      ...(payment
+        ? [{ source: "/payment/:path*", destination: `${payment}/:path*` }]
         : []),
     ];
   },

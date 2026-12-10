@@ -9,6 +9,7 @@ import {
   bookingInstance,
   searchInstance,
   venueInstance,
+  paymentInstance,
 } from "@/app/lib/api-mutator";
 import { getVenueMap as getVenueMapRequest } from "@/api/venue";
 
@@ -58,6 +59,12 @@ describe("API clients", () => {
           method: "GET",
           adapter,
         }),
+    },
+    {
+      name: "payment",
+      baseURL: "/payment",
+      request: (adapter: AxiosAdapter) =>
+        paymentInstance<string>({ url: "/test", method: "GET", adapter }),
     },
   ])(
     "applies global resiliency defaults to $name endpoints",
