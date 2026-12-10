@@ -7,6 +7,7 @@ import {
   useSeats,
   type SeatsState,
 } from "@/app/events/[eventId]/purchase/hooks/useSeats";
+import { useVenueMap } from "@/app/events/[eventId]/purchase/hooks/useVenueMap";
 
 interface PurchaseFormProps {
   readonly event: Event;
@@ -37,6 +38,7 @@ export default function PurchaseForm({
   onSessionExpired,
 }: Readonly<PurchaseFormProps>) {
   const seats = useSeats(event.id, onSessionExpired);
+  const venueMap = useVenueMap(event.venue.id);
   const total = seats.selectedSeats.reduce((sum, seat) => sum + seat.price, 0);
   const continueRef = useRef<HTMLDivElement>(null);
   const [showScrollToContinue, setShowScrollToContinue] = useState(false);
@@ -80,6 +82,7 @@ export default function PurchaseForm({
       {errorMessage && <TopAlert action={errorAction}>{errorMessage}</TopAlert>}
 
       <SeatMap
+        venueMap={venueMap}
         state={seats.state}
         selectedSeats={seats.selectedSeats}
         onToggle={seats.toggleSeat}

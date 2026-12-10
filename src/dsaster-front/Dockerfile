@@ -13,6 +13,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 ARG BOOKING_API_URL
 ARG SEARCH_API_URL
+ARG VENUE_API_URL
 RUN pnpm build
 
 

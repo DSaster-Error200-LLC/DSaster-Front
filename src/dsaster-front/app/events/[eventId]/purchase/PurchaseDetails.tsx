@@ -18,7 +18,7 @@ export default function PurchaseDetails({
   const { day, month, time } = formatEventDate(event.date);
 
   return (
-    <article className="mx-auto max-w-xl px-6 py-12">
+    <article className="mx-auto w-full max-w-5xl px-6 py-12">
       <Link
         href={`/events/${event.id}`}
         className="inline-flex items-center gap-2 rounded-(--radius-sm) text-body-s font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"

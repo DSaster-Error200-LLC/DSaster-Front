@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@/api/search";
+import { getVenueMap, type MapVersion } from "@/api/venue";
 import { releaseSeat, reserveSeat } from "@/api/booking";
 import PurchaseForm from "@/app/events/[eventId]/purchase/PurchaseForm";
 import {
@@ -20,13 +21,21 @@ vi.mock("@/api/booking", async (importOriginal) => ({
   reserveSeat: vi.fn(),
   releaseSeat: vi.fn(),
 }));
+vi.mock("@/api/venue", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/venue")>()),
+  getVenueMap: vi.fn(),
+}));
 
 const event: Event = {
   id: "event-1",
   name: "Evento del backend",
   artist: "Artista del backend",
   date: "2026-10-18T20:30:00Z",
-  venue: { name: "Recinto del backend", location: "Ciudad del backend" },
+  venue: {
+    id: "venue-1",
+    name: "Recinto del backend",
+    location: "Ciudad del backend",
+  },
 };
 const seats: Seat[] = [
   {
@@ -60,12 +69,47 @@ const seats: Seat[] = [
     price: 10,
   },
 ];
+const venueMap: MapVersion = {
+  venueId: "venue-1",
+  version: 1,
+  createdAt: "2026-12-09T12:00:00Z",
+  stage: {
+    outline: [
+      { x: 0.4, y: 0.1 },
+      { x: 0.6, y: 0.1 },
+      { x: 0.6, y: 0.2 },
+      { x: 0.4, y: 0.2 },
+    ],
+  },
+  zones: [
+    {
+      id: "zone-a",
+      name: "Zona A",
+      outline: [
+        { x: 0.2, y: 0.3 },
+        { x: 0.8, y: 0.3 },
+        { x: 0.8, y: 0.8 },
+      ],
+    },
+  ],
+  seats: [
+    {
+      id: "map-seat-1",
+      label: "A-1",
+      row: "A",
+      zone: "zone-a",
+      position: { x: 0.3, y: 0.4 },
+    },
+  ],
+};
 const getSeats = vi.mocked(getSeatAvailability);
 const reserve = vi.mocked(reserveSeat);
 const release = vi.mocked(releaseSeat);
+const getMap = vi.mocked(getVenueMap);
 
 beforeEach(() => {
   getSeats.mockReset().mockResolvedValue({ status: "success", seats });
+  getMap.mockReset().mockResolvedValue(venueMap);
   reserve.mockReset().mockResolvedValue({
     seatNumber: "A-1",
     expiresAt: "2026-12-08T12:10:00Z",
@@ -98,6 +142,29 @@ async function pickAvailableSeat() {
 }
 
 describe("seat selection and reservation", () => {
+  it("loads and renders the map for the event venue", async () => {
+    let requestedVenueId: string | undefined;
+    let hasRequestSignal = false;
+    getMap.mockImplementationOnce((venueId, _params, options) => {
+      requestedVenueId = venueId;
+      hasRequestSignal = options?.signal !== undefined;
+      return Promise.resolve(venueMap);
+    });
+    renderForm();
+
+    const map = await screen.findByRole("img", {
+      name: "Mapa del recinto con escenario, zonas y asientos",
+    });
+
+    expect(requestedVenueId).toBe(event.venue.id);
+    expect(hasRequestSignal).toBe(true);
+    expect(map.querySelectorAll("polygon")).toHaveLength(2);
+    expect(map.querySelectorAll("circle")).toHaveLength(1);
+    expect(map.querySelector("polygon")?.getAttribute("points")).toBe(
+      "400,100 600,100 600,200 400,200",
+    );
+  });
+
   it("only lets available seats be picked and sold seats stay disabled", async () => {
     renderForm();
 

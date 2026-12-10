@@ -1,7 +1,8 @@
 import { defineConfig } from "orval";
 
-const searchRelease = "v1.6.0";
+const searchRelease = "v1.6.1";
 const bookingRelease = "v2.1.0";
+const venueRelease = "v0.4.1";
 
 export default defineConfig({
   search: {
@@ -37,6 +38,25 @@ export default defineConfig({
         mutator: {
           path: "./app/lib/api-mutator.ts",
           name: "bookingInstance",
+        },
+      },
+    },
+  },
+  venue: {
+    input: {
+      target:
+        "https://github.com/HectorBarrera13/venues" +
+        `/releases/download/${venueRelease}` +
+        "/openapi.json",
+    },
+    output: {
+      target: "./api/venue.ts",
+      httpClient: "axios",
+      headers: true,
+      override: {
+        mutator: {
+          path: "./app/lib/api-mutator.ts",
+          name: "venueInstance",
         },
       },
     },

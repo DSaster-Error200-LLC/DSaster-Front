@@ -3,11 +3,17 @@ import {
   type AxiosAdapter,
   type InternalAxiosRequestConfig,
 } from "axios";
+import axios from "axios";
 import { describe, expect, it } from "vitest";
-import { bookingInstance, searchInstance } from "@/app/lib/api-mutator";
+import {
+  bookingInstance,
+  searchInstance,
+  venueInstance,
+} from "@/app/lib/api-mutator";
+import { getVenueMap as getVenueMapRequest } from "@/api/venue";
 
-async function captureRequestConfig(
-  request: (adapter: AxiosAdapter) => Promise<string>,
+async function captureRequestConfig<T>(
+  request: (adapter: AxiosAdapter) => Promise<T>,
 ): Promise<InternalAxiosRequestConfig> {
   let capturedConfig: InternalAxiosRequestConfig | undefined;
   const adapter: AxiosAdapter = (config) => {
@@ -43,6 +49,16 @@ describe("API clients", () => {
       request: (adapter: AxiosAdapter) =>
         searchInstance<string>({ url: "/test", method: "GET", adapter }),
     },
+    {
+      name: "venue",
+      baseURL: "/venues",
+      request: (adapter: AxiosAdapter) =>
+        venueInstance<string>({
+          url: "/venues/venue-1/map",
+          method: "GET",
+          adapter,
+        }),
+    },
   ])(
     "applies global resiliency defaults to $name endpoints",
     async ({ baseURL, request }) => {
@@ -56,6 +72,16 @@ describe("API clients", () => {
       });
     },
   );
+
+  it("preserves Orval's venue path while applying the Venue base URL", async () => {
+    const config = await captureRequestConfig((adapter) =>
+      getVenueMapRequest("venue-1", undefined, { adapter }),
+    );
+
+    expect(config.baseURL).toBe("/venues");
+    expect(config.url).toBe("/venues/venue-1/map");
+    expect(axios.getUri(config)).toBe("/venues/venues/venue-1/map");
+  });
 
   it("retries a failing endpoint at most three times", async () => {
     let attempts = 0;
