@@ -32,12 +32,13 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
 
   return (
     <>
-      <div className="mx-auto flex max-w-xl items-start justify-between gap-4 px-6 pt-12">
+      <div className="mx-auto flex w-full max-w-xl items-start justify-between gap-4 px-6 pt-12">
         <StepIndicator
           steps={steps}
           current={step}
           label="Pasos de compra"
           completedLabel="(completado)"
+          className="min-w-0 flex-1"
         />
         {expiresAt && (
           <PurchaseTimer expiresAt={expiresAt} onExpire={returnToDetails} />
