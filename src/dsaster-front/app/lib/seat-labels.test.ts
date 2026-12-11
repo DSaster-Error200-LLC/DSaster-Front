@@ -15,13 +15,13 @@ describe("seatDisplayLabel", () => {
     expect(seatDisplayLabel({ seatNumber: "7" })).toBe("7");
   });
 
-  it("orders seats without a row first, then by row and number", () => {
+  it("orders seats by row and number, with rowless seats last", () => {
     expect(["A-10", "2", "B-1", "A-2", "7"].sort(compareSeatLabels)).toEqual([
-      "2",
-      "7",
       "A-2",
       "A-10",
       "B-1",
+      "2",
+      "7",
     ]);
   });
 });

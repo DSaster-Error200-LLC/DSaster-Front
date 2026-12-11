@@ -37,13 +37,13 @@ function seatLabelParts(label: string): SeatLabelParts {
 }
 
 /**
- * Seats without a row come first. Then rows are ordered alphabetically and
- * seats numerically within each row, so `2, 10, A-2, A-10, B-1` reads naturally.
+ * Rows are ordered alphabetically and seats numerically within each row, so
+ * `A-2, A-10, B-1` reads naturally. Seats without a row go last.
  */
 export function compareSeatLabels(first: string, second: string): number {
   const a = seatLabelParts(first);
   const b = seatLabelParts(second);
-  if (a.hasRow !== b.hasRow) return a.hasRow - b.hasRow;
+  if (a.hasRow !== b.hasRow) return b.hasRow - a.hasRow;
   if (a.row !== b.row) return a.row.localeCompare(b.row);
   if (a.number !== b.number) return a.number - b.number;
   return a.label.localeCompare(b.label);

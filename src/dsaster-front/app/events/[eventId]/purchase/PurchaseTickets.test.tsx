@@ -62,7 +62,7 @@ const tickets: TicketResponse[] = [
 ];
 
 describe("PurchaseTickets", () => {
-  it("adds the row letter from the held seats and orders seats without a row first", () => {
+  it("adds the row letter from the held seats and orders rowless seats last", () => {
     render(
       <PurchaseTickets
         event={event}
@@ -74,6 +74,6 @@ describe("PurchaseTickets", () => {
       />,
     );
 
-    expect(screen.getByText("3, I2 y J7")).toBeInTheDocument();
+    expect(screen.getByText("I2, J7 y 3")).toBeInTheDocument();
   });
 });

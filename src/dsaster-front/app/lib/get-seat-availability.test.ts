@@ -77,7 +77,7 @@ describe("getSeatAvailability", () => {
     });
   });
 
-  it("orders the returned seats with rowless seats first, then row and number", async () => {
+  it("orders the returned seats by row and number, with rowless seats last", async () => {
     eventSeats.mockResolvedValueOnce([
       {
         eventSeatId: "seat-a10",
@@ -127,11 +127,11 @@ describe("getSeatAvailability", () => {
     expect(result.status).toBe("success");
     if (result.status !== "success") return;
     expect(result.seats.map((seat) => seat.seatNumber)).toEqual([
-      "2",
-      "7",
       "A-2",
       "A-10",
       "B-1",
+      "2",
+      "7",
     ]);
   });
 
