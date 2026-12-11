@@ -28,7 +28,7 @@ export default function PurchaseDetails({
       </Link>
 
       <h1 className="mt-(--space-5) text-display-l uppercase text-ink">
-        Seleccionar Asiento
+        Elige tus asientos
       </h1>
 
       <section

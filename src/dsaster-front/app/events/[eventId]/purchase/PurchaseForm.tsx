@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, formatMoney } from "@dsaster/ui";
+import { Button, Notice } from "@dsaster/ui";
 import type { Event } from "@/api/search";
 import { TopAlert } from "@/app/components/TopAlert";
-import { SeatMap } from "@/app/events/[eventId]/purchase/components";
+import {
+  SeatMap,
+  SeatSelectionSummary,
+} from "@/app/events/[eventId]/purchase/components";
 import {
   useSeats,
+  type SeatsBusy,
   type SeatsState,
 } from "@/app/events/[eventId]/purchase/hooks/useSeats";
 import { useVenueMap } from "@/app/events/[eventId]/purchase/hooks/useVenueMap";
+import { formatSeatList, seatCountLabel } from "@/app/lib/seat-labels";
 
 interface PurchaseFormProps {
   readonly event: Event;
@@ -15,11 +20,30 @@ interface PurchaseFormProps {
   readonly onSessionExpired: () => void;
 }
 
-function selectionLabel(count: number): string {
-  if (count === 0) return "Ningún asiento seleccionado";
-  return count === 1
-    ? "1 asiento seleccionado"
-    : `${count} asientos seleccionados`;
+function reserveButtonLabel(count: number): string {
+  return count === 0
+    ? "Reservar asientos"
+    : `Reservar ${seatCountLabel(count)}`;
+}
+
+function switchButtonLabel(seatNumbers: readonly string[]): string {
+  return seatNumbers.length === 0
+    ? "Soltar asientos"
+    : `Cambiar a ${formatSeatList(seatNumbers)}`;
+}
+
+function busyLabel(busy: SeatsBusy): string | null {
+  if (busy === "reserving") return "Reservando asientos…";
+  if (busy === "switching") return "Cambiando asientos…";
+  return null;
+}
+
+function actionHelp(hasHeldSeats: boolean, selectionMatchesHeld: boolean) {
+  if (!hasHeldSeats) {
+    return "Recibirás todos los asientos que elijas o ninguno.";
+  }
+  if (selectionMatchesHeld) return "Toca otros asientos para cambiar.";
+  return "Tus asientos actuales solo se liberan si el cambio funciona.";
 }
 
 function seatLoadError(status: SeatsState["status"]): string | null {
@@ -40,8 +64,8 @@ export default function PurchaseForm({
   const seats = useSeats(event.id, onSessionExpired);
   const venueMap = useVenueMap(event.venue.id);
   const total = seats.selectedSeats.reduce((sum, seat) => sum + seat.price, 0);
-  const continueRef = useRef<HTMLDivElement>(null);
-  const [showScrollToContinue, setShowScrollToContinue] = useState(false);
+  const actionRef = useRef<HTMLDivElement>(null);
+  const [showScrollToAction, setShowScrollToAction] = useState(false);
   const loadError = seatLoadError(seats.state.status);
   const errorMessage = loadError ?? seats.reservationError;
   const errorAction =
@@ -51,12 +75,17 @@ export default function PurchaseForm({
       </Button>
     ) : undefined;
 
-  // Show the shortcut only while the continue button is below the viewport.
+  const showReserve = !seats.hasHeldSeats;
+  const showContinue = seats.hasHeldSeats && seats.selectionMatchesHeld;
+  const showSwitch = seats.hasHeldSeats && !seats.selectionMatchesHeld;
+  const pendingLabel = busyLabel(seats.busy);
+
+  // Show the shortcut only while the action button is below the viewport.
   useEffect(() => {
     function update() {
-      const target = continueRef.current;
+      const target = actionRef.current;
       if (!target) return;
-      setShowScrollToContinue(
+      setShowScrollToAction(
         target.getBoundingClientRect().top >= window.innerHeight,
       );
     }
@@ -68,10 +97,10 @@ export default function PurchaseForm({
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
     };
-  }, [seats.state]);
+  }, [seats.state, seats.selectedSeats.length, seats.hasHeldSeats]);
 
-  function scrollToContinue() {
-    continueRef.current?.scrollIntoView({
+  function scrollToAction() {
+    actionRef.current?.scrollIntoView({
       behavior: "smooth",
       block: "center",
     });
@@ -81,45 +110,96 @@ export default function PurchaseForm({
     <div lang="es" className="w-full">
       {errorMessage && <TopAlert action={errorAction}>{errorMessage}</TopAlert>}
 
-      <SeatMap
-        venueMap={venueMap}
-        state={seats.state}
-        selectedSeats={seats.selectedSeats}
-        onToggle={seats.toggleSeat}
-        disabled={false}
-      />
-
-      <div className="flex items-center justify-between gap-(--space-3) border-t border-line pt-(--space-4)">
-        <p className="text-body text-ink-muted">
-          {seats.syncing
-            ? "Actualizando asientos…"
-            : selectionLabel(seats.selectedSeats.length)}
-        </p>
-        <p className="text-mono-m text-ink">{formatMoney(total, "USD")}</p>
-      </div>
-
-      <div ref={continueRef}>
-        <Button
-          type="button"
-          size="lg"
-          block
-          className="mt-(--space-4)"
-          iconRight="chevron-right"
-          onClick={onContinue}
-          disabled={seats.selectedSeats.length === 0 || seats.syncing}
+      {seats.notice && (
+        <Notice
+          tone="success"
+          title={seats.notice.title}
+          className="mb-(--space-5)"
         >
-          Continuar al pago
-        </Button>
+          {seats.notice.message}
+        </Notice>
+      )}
+
+      <div className="grid grid-cols-1 gap-(--space-6) lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0">
+          <SeatMap
+            venueMap={venueMap}
+            state={seats.state}
+            selectedSeats={seats.selectedSeats}
+            heldSeats={seats.heldSeats}
+            maxSeats={seats.maxSeats}
+            onToggle={seats.toggleSeat}
+            disabled={seats.busy !== null}
+          />
+        </div>
+
+        <aside className="lg:sticky lg:top-(--space-6) lg:self-start">
+          <SeatSelectionSummary
+            heldSeats={seats.heldSeats}
+            selectedSeats={seats.selectedSeats}
+            switching={showSwitch}
+            total={total}
+          />
+
+          <div ref={actionRef} aria-busy={seats.busy !== null}>
+            {showReserve && (
+              <Button
+                type="button"
+                size="lg"
+                block
+                onClick={() => void seats.reserveSelection()}
+                disabled={
+                  seats.selectedSeats.length === 0 || seats.busy !== null
+                }
+              >
+                {pendingLabel ?? reserveButtonLabel(seats.selectedSeats.length)}
+              </Button>
+            )}
+
+            {showContinue && (
+              <Button
+                type="button"
+                size="lg"
+                block
+                iconRight="chevron-right"
+                onClick={onContinue}
+                disabled={seats.busy !== null}
+              >
+                Continuar al pago
+              </Button>
+            )}
+
+            {showSwitch && (
+              <Button
+                type="button"
+                size="lg"
+                block
+                iconRight="chevron-right"
+                onClick={() => void seats.switchSelection()}
+                disabled={seats.busy !== null}
+              >
+                {pendingLabel ??
+                  switchButtonLabel(
+                    seats.selectedSeats.map((seat) => seat.seatNumber),
+                  )}
+              </Button>
+            )}
+
+            <p className="mt-(--space-2) text-center text-body-s text-ink-muted">
+              {actionHelp(seats.hasHeldSeats, seats.selectionMatchesHeld)}
+            </p>
+          </div>
+        </aside>
       </div>
 
-      {showScrollToContinue && (
+      {showScrollToAction && (
         <div className="pointer-events-none fixed inset-x-0 bottom-(--space-4) z-40 flex justify-center px-(--space-4)">
           <Button
             type="button"
             variant="secondary"
             className="pointer-events-auto [&_svg]:rotate-90"
             iconRight="chevron-right"
-            onClick={scrollToContinue}
+            onClick={scrollToAction}
           >
             Ir al final
           </Button>

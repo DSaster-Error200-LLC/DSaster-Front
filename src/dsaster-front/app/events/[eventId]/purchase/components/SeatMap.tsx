@@ -1,13 +1,16 @@
-import { Notice, formatMoney } from "@dsaster/ui";
+import { Icon, Notice, formatMoney } from "@dsaster/ui";
 import type { SeatsState } from "@/app/events/[eventId]/purchase/hooks/useSeats";
 import type { VenueMapState } from "@/app/events/[eventId]/purchase/hooks/useVenueMap";
 import { assertNever } from "@/app/lib/assert-never";
 import { SeatStatus, type Seat } from "@/app/lib/get-seat-availability";
+import { seatCountLabel } from "@/app/lib/seat-labels";
 
 interface SeatMapProps {
   readonly venueMap: VenueMapState;
   readonly state: SeatsState;
   readonly selectedSeats: readonly Seat[];
+  readonly heldSeats: readonly Seat[];
+  readonly maxSeats: number;
   readonly onToggle: (seat: Seat) => void;
   readonly disabled: boolean;
 }
@@ -50,16 +53,40 @@ function statusStyle(status: SeatStatus): SeatStatusStyle {
   }
 }
 
+function tileLabel(
+  isSelected: boolean,
+  isHeld: boolean,
+  fallback: string,
+): string {
+  if (!isSelected) return fallback;
+  return isHeld ? "Reservado" : "Elegido";
+}
+
+function tileClass(
+  isSelected: boolean,
+  isHeld: boolean,
+  fallback: string,
+): string {
+  if (!isSelected) return fallback;
+  return isHeld
+    ? "border-brand bg-brand text-on-brand"
+    : "border-ink bg-ink text-surface-000";
+}
+
 export function SeatMap({
   venueMap,
   state,
   selectedSeats,
+  heldSeats,
+  maxSeats,
   onToggle,
   disabled,
 }: Readonly<SeatMapProps>) {
   const selectedTicketIds = new Set(
     selectedSeats.map((seat) => seat.eventSeatId),
   );
+  const heldTicketIds = new Set(heldSeats.map((seat) => seat.eventSeatId));
+  const atLimit = selectedSeats.length >= maxSeats;
 
   return (
     <section
@@ -68,7 +95,7 @@ export function SeatMap({
     >
       <div>
         <h2 id="seat-map-heading" className="text-heading-m text-ink">
-          Elige tus asientos
+          Asientos disponibles
         </h2>
 
         {state.status === "loading" && (
@@ -84,6 +111,20 @@ export function SeatMap({
           ) : (
             <>
               <ul className="mt-(--space-4) flex flex-wrap gap-(--space-4) text-body-s text-ink-muted">
+                <li className="flex items-center gap-(--space-2)">
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 rounded-(--radius-pill) bg-ink"
+                  />
+                  Elegido
+                </li>
+                <li className="flex items-center gap-(--space-2)">
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 rounded-(--radius-pill) bg-brand"
+                  />
+                  Reservado para ti
+                </li>
                 {legendStatuses.map((status) => {
                   const { dot, label } = statusStyle(status);
                   return (
@@ -101,8 +142,13 @@ export function SeatMap({
                 })}
               </ul>
 
-              <p className="mt-(--space-2) text-body-s text-ink-muted">
-                Puedes elegir más de un asiento.
+              <p
+                role={atLimit ? "status" : undefined}
+                className="mt-(--space-2) text-body-s text-ink-muted"
+              >
+                {atLimit
+                  ? `Has elegido el máximo de ${seatCountLabel(maxSeats)}. Suelta uno para elegir otro.`
+                  : `Puedes elegir hasta ${seatCountLabel(maxSeats)}.`}
               </p>
 
               <div
@@ -113,20 +159,20 @@ export function SeatMap({
                 {state.seats.map((seat) => {
                   const style = statusStyle(seat.status);
                   const isSelected = selectedTicketIds.has(seat.eventSeatId);
-                  // A selected seat is this purchase's own hold, so it can always
-                  // be released; otherwise only available seats can be picked.
-                  const isToggleable =
-                    !disabled &&
-                    (seat.status === SeatStatus.Available || isSelected);
+                  const isHeld = heldTicketIds.has(seat.eventSeatId);
+                  const isBlockedByLimit = !isSelected && !isHeld && atLimit;
+                  const canToggle =
+                    (seat.status === SeatStatus.Available ||
+                      isSelected ||
+                      isHeld) &&
+                    !isBlockedByLimit;
+                  const isToggleable = !disabled && canToggle;
+                  const label = tileLabel(isSelected, isHeld, style.label);
 
                   return (
                     <label
                       key={seat.eventSeatId}
-                      className={`flex cursor-pointer flex-col items-center gap-(--space-1) rounded-md border px-(--space-2) py-(--space-2) text-center transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${style.tile} ${
-                        isSelected
-                          ? "ring-2 ring-brand ring-offset-2 ring-offset-surface-000"
-                          : ""
-                      } ${isToggleable ? "" : "cursor-not-allowed opacity-70"}`}
+                      className={`flex cursor-pointer flex-col items-center gap-(--space-1) rounded-(--radius-md) border px-(--space-2) py-(--space-2) text-center transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${tileClass(isSelected, isHeld, style.tile)} ${isToggleable ? "" : "cursor-not-allowed opacity-70"}`}
                     >
                       <input
                         type="checkbox"
@@ -134,12 +180,13 @@ export function SeatMap({
                         value={seat.eventSeatId}
                         checked={isSelected}
                         disabled={!isToggleable}
-                        aria-label={`${seat.seatNumber}, ${style.label}, ${formatMoney(seat.price, "USD")}`}
+                        aria-label={`${seat.seatNumber}, ${label}, ${formatMoney(seat.price, "USD")}`}
                         onChange={() => onToggle(seat)}
                         className="sr-only"
                       />
+                      {isSelected && isHeld && <Icon name="check" size={14} />}
                       <span className="text-mono-m">{seat.seatNumber}</span>
-                      <span className="text-body-s">{style.label}</span>
+                      <span className="text-body-s">{label}</span>
                       <span className="text-body-s">
                         {formatMoney(seat.price, "USD")}
                       </span>
@@ -147,17 +194,6 @@ export function SeatMap({
                   );
                 })}
               </div>
-
-              {selectedSeats.length > 0 && (
-                <p
-                  role="status"
-                  className="mt-(--space-4) text-body font-semibold text-ink"
-                >
-                  {selectedSeats.length === 1
-                    ? `Asiento ${selectedSeats[0].seatNumber} seleccionado.`
-                    : `${selectedSeats.length} asientos seleccionados.`}
-                </p>
-              )}
             </>
           ))}
       </div>

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@/api/search";
 import { reserveSeat } from "@/api/booking";
+import { getVenueMap, type MapVersion } from "@/api/venue";
 import Checkout from "@/app/events/[eventId]/purchase/Checkout";
 import {
   getSeatAvailability,
@@ -24,6 +25,10 @@ vi.mock("@/api/booking", async (importOriginal) => ({
   reserveSeat: vi.fn(),
   releaseSeat: vi.fn(),
 }));
+vi.mock("@/api/venue", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/venue")>()),
+  getVenueMap: vi.fn(),
+}));
 
 const event: Event = {
   id: "event-1",
@@ -36,8 +41,24 @@ const event: Event = {
     location: "Ciudad del backend",
   },
 };
+const venueMap: MapVersion = {
+  venueId: "venue-1",
+  version: 1,
+  createdAt: "2026-12-09T12:00:00Z",
+  stage: {
+    outline: [
+      { x: 0.4, y: 0.1 },
+      { x: 0.6, y: 0.1 },
+      { x: 0.6, y: 0.2 },
+      { x: 0.4, y: 0.2 },
+    ],
+  },
+  zones: [],
+  seats: [],
+};
 const start = vi.mocked(startCheckout);
 const getSeats = vi.mocked(getSeatAvailability);
+const getMap = vi.mocked(getVenueMap);
 const reserve = vi.mocked(reserveSeat);
 
 function futureExpiry(): string {
@@ -49,6 +70,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ status: "success", expiresAt: futureExpiry() });
   getSeats.mockReset().mockResolvedValue({ status: "success", seats: [] });
+  getMap.mockReset().mockResolvedValue(venueMap);
   reserve.mockReset().mockResolvedValue({
     seatNumber: "A-1",
     expiresAt: futureExpiry(),
@@ -69,7 +91,7 @@ async function fillBuyerDetails(user = userEvent.setup()) {
     "ada@example.com ",
   );
   await user.click(screen.getByRole("button", { name: "Iniciar compra" }));
-  await screen.findByRole("heading", { name: "Seleccionar Asiento" });
+  await screen.findByRole("heading", { name: "Elige tus asientos", level: 1 });
 }
 
 describe("Checkout", () => {
@@ -141,6 +163,13 @@ describe("Checkout", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
     );
+    expect(reserve).not.toHaveBeenCalled();
+
+    const reserveButton = screen.getByRole("button", {
+      name: "Reservar 1 asiento",
+    });
+    await waitFor(() => expect(reserveButton).toBeEnabled());
+    await user.click(reserveButton);
     await waitFor(() =>
       expect(reserve).toHaveBeenCalledWith(event.id, "ticket-1"),
     );

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eventsControllerGetDetails, type Event } from "@/api/search";
 import { releaseSeat, reserveSeat } from "@/api/booking";
+import { getVenueMap, type MapVersion } from "@/api/venue";
 import EventContent from "@/app/events/[eventId]/EventContent";
 import EventPage from "@/app/events/[eventId]/page";
 import PurchasePage from "@/app/events/[eventId]/purchase/page";
@@ -29,6 +30,10 @@ vi.mock("@/api/booking", async (importOriginal) => ({
   reserveSeat: vi.fn(),
   releaseSeat: vi.fn(),
 }));
+vi.mock("@/api/venue", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/venue")>()),
+  getVenueMap: vi.fn(),
+}));
 
 const event: Event = {
   id: "22222222-2222-4222-8222-222222222222",
@@ -41,8 +46,24 @@ const event: Event = {
     location: "Ciudad del backend",
   },
 };
+const venueMap: MapVersion = {
+  venueId: "venue-1",
+  version: 1,
+  createdAt: "2026-12-09T12:00:00Z",
+  stage: {
+    outline: [
+      { x: 0.4, y: 0.1 },
+      { x: 0.6, y: 0.1 },
+      { x: 0.6, y: 0.2 },
+      { x: 0.4, y: 0.2 },
+    ],
+  },
+  zones: [],
+  seats: [],
+};
 const getDetails = vi.mocked(eventsControllerGetDetails);
 const getSeats = vi.mocked(getSeatAvailability);
+const getMap = vi.mocked(getVenueMap);
 const reserve = vi.mocked(reserveSeat);
 const release = vi.mocked(releaseSeat);
 
@@ -53,6 +74,7 @@ function futureExpiry(): string {
 beforeEach(() => {
   getDetails.mockReset();
   getSeats.mockReset().mockResolvedValue({ status: "success", seats: [] });
+  getMap.mockReset().mockResolvedValue(venueMap);
   vi.mocked(startCheckout)
     .mockReset()
     .mockResolvedValue({ status: "success", expiresAt: futureExpiry() });
@@ -74,7 +96,10 @@ async function completeBuyerDetails(user = userEvent.setup()) {
     "ada@example.com",
   );
   await user.click(screen.getByRole("button", { name: "Iniciar compra" }));
-  await screen.findByRole("heading", { name: "Seleccionar Asiento" });
+  await screen.findByRole("heading", {
+    name: "Elige tus asientos",
+    level: 1,
+  });
 }
 
 describe("EventContent", () => {
@@ -168,6 +193,10 @@ describe("EventContent", () => {
 
     await user.click(
       await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
+    );
+    expect(reserve).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "Reservar 1 asiento" }),
     );
     await waitFor(() =>
       expect(reserve).toHaveBeenCalledWith(event.id, "ticket-1"),
@@ -342,7 +371,7 @@ describe("seat availability", () => {
     await renderPurchase();
 
     expect(
-      await screen.findByRole("group", { name: "Elige tus asientos" }),
+      await screen.findByRole("group", { name: "Asientos disponibles" }),
     ).toBeInTheDocument();
     const available = screen.getByRole("checkbox", {
       name: /A-1, Disponible/,
@@ -371,7 +400,7 @@ describe("seat availability", () => {
     expect(available.closest("label")).toHaveTextContent("US$65.50");
   });
 
-  it("reserves on selection and releases on deselection across several seats", async () => {
+  it("reserves the picked seats in one batch and switches when the selection changes", async () => {
     const user = userEvent.setup();
     getSeats.mockResolvedValue({ status: "success", seats });
     await renderPurchase();
@@ -382,36 +411,41 @@ describe("seat availability", () => {
     const second = screen.getByRole("checkbox", { name: /A-2, Disponible/ });
 
     await user.click(first);
+    await user.click(second);
+    expect(reserve).not.toHaveBeenCalled();
+
+    await user.click(
+      screen.getByRole("button", { name: "Reservar 2 asientos" }),
+    );
     await waitFor(() =>
       expect(reserve).toHaveBeenCalledWith(
         event.id,
         "aaaaaaaa-1111-4111-8111-111111111111",
       ),
     );
-    expect(first).toBeChecked();
-    expect(screen.getByText("Asiento A-1 seleccionado.")).toBeInTheDocument();
-
-    await user.click(second);
-    await waitFor(() =>
-      expect(reserve).toHaveBeenCalledWith(
-        event.id,
-        "aaaaaaaa-2222-4222-8222-222222222222",
-      ),
+    expect(reserve).toHaveBeenCalledWith(
+      event.id,
+      "aaaaaaaa-2222-4222-8222-222222222222",
     );
-    expect(first).toBeChecked();
-    expect(second).toBeChecked();
-    expect(screen.getByText("2 asientos seleccionados.")).toBeInTheDocument();
+    const continueButton = screen.getByRole("button", {
+      name: "Continuar al pago",
+    });
+    await waitFor(() => expect(continueButton).toBeEnabled());
 
-    await user.click(first);
+    await user.click(screen.getByRole("checkbox", { name: /A-1, Reservado/ }));
+    const switchButton = screen.getByRole("button", {
+      name: "Cambiar a A-2",
+    });
+    expect(switchButton).toBeInTheDocument();
+    await user.click(switchButton);
+
     await waitFor(() =>
       expect(release).toHaveBeenCalledWith(
         event.id,
         "aaaaaaaa-1111-4111-8111-111111111111",
       ),
     );
-    expect(first).not.toBeChecked();
-    expect(second).toBeChecked();
-    expect(screen.getByText("Asiento A-2 seleccionado.")).toBeInTheDocument();
+    await waitFor(() => expect(continueButton).toBeEnabled());
   });
 
   it("informs when the booking service does not know the event", async () => {
@@ -423,7 +457,7 @@ describe("seat availability", () => {
     );
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Continuar al pago" }),
+      screen.getByRole("button", { name: "Reservar asientos" }),
     ).toBeDisabled();
   });
 

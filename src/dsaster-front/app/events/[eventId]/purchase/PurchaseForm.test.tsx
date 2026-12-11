@@ -1,5 +1,5 @@
 import { AxiosError } from "axios";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@/api/search";
@@ -133,12 +133,27 @@ function renderForm(onSessionExpired: () => void = vi.fn()) {
   return { onContinue };
 }
 
-async function pickAvailableSeat() {
-  const user = userEvent.setup();
-  await user.click(
-    await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
-  );
-  return user;
+async function seatCheckbox(seatNumber: string) {
+  return screen.findByRole("checkbox", {
+    name: new RegExp(`^${seatNumber},`),
+  });
+}
+
+async function pickSeat(
+  user: ReturnType<typeof userEvent.setup>,
+  seatNumber: string,
+) {
+  const checkbox = await seatCheckbox(seatNumber);
+  await user.click(checkbox);
+  return checkbox;
+}
+
+async function waitForHeldSeats() {
+  const continueButton = await screen.findByRole("button", {
+    name: "Continuar al pago",
+  });
+  await waitFor(() => expect(continueButton).toBeEnabled());
+  return continueButton;
 }
 
 describe("seat selection and reservation", () => {
@@ -169,86 +184,207 @@ describe("seat selection and reservation", () => {
     renderForm();
 
     const group = await screen.findByRole("group", {
-      name: "Elige tus asientos",
+      name: "Asientos disponibles",
     });
     expect(
-      within(group).getByRole("checkbox", { name: /A-3, Vendido/ }),
+      screen.getByRole("checkbox", { name: /A-3, Vendido/ }),
     ).toBeDisabled();
     expect(
-      within(group).getByRole("checkbox", { name: /A-1, Disponible/ }),
+      screen.getByRole("checkbox", { name: /A-1, Disponible/ }),
     ).toBeEnabled();
+    expect(group).toBeInTheDocument();
   });
 
-  it("reserves a newly selected seat and releases it when deselected", async () => {
+  it("holds the whole selection only when the reserve button is pressed", async () => {
     const user = userEvent.setup();
     renderForm();
 
-    const first = await screen.findByRole("checkbox", {
-      name: /A-1, Disponible/,
+    await pickSeat(user, "A-1");
+    await pickSeat(user, "A-2");
+
+    expect(reserve).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Continuar al pago" }),
+    ).not.toBeInTheDocument();
+
+    const reserveButton = screen.getByRole("button", {
+      name: "Reservar 2 asientos",
     });
-    await user.click(first);
+    expect(reserveButton).toBeEnabled();
+    await user.click(reserveButton);
 
     await waitFor(() =>
       expect(reserve).toHaveBeenCalledWith(event.id, "seat-1"),
     );
-    expect(first).toBeChecked();
+    expect(reserve).toHaveBeenCalledWith(event.id, "seat-2");
+    expect(reserve).toHaveBeenCalledTimes(2);
 
-    // Wait for the refresh to settle before toggling again.
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Continuar al pago" }),
-      ).toBeEnabled(),
-    );
-
-    await user.click(first);
-    await waitFor(() =>
-      expect(release).toHaveBeenCalledWith(event.id, "seat-1"),
-    );
-    expect(first).not.toBeChecked();
+    expect(
+      await screen.findByText("Los asientos A-1 y A-2 son tuyos"),
+    ).toBeInTheDocument();
+    await waitForHeldSeats();
+    expect(
+      screen.getByText("Toca otros asientos para cambiar."),
+    ).toBeInTheDocument();
   });
 
-  it("shows the running total and enables continue once a seat is selected", async () => {
+  it("caps the selection at the booking API limit", async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    await pickSeat(user, "A-1");
+    await pickSeat(user, "A-2");
+    await pickSeat(user, "A-4");
+
+    expect(await seatCheckbox("A-5")).toBeDisabled();
+    expect(
+      screen.getByText(
+        "Has elegido el máximo de 3 asientos. Suelta uno para elegir otro.",
+      ),
+    ).toBeInTheDocument();
+    expect(reserve).not.toHaveBeenCalled();
+
+    await user.click(await seatCheckbox("A-2"));
+
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: /^A-5,/ })).toBeEnabled(),
+    );
+  });
+
+  it("shows the running total and continues only after the hold", async () => {
+    const user = userEvent.setup();
     const { onContinue } = renderForm();
 
-    const continueButton = screen.getByRole("button", {
-      name: "Continuar al pago",
-    });
-    expect(continueButton).toBeDisabled();
+    expect(screen.getByText("US$0.00")).toBeInTheDocument();
     expect(
-      screen.getByText("US$0.00", { selector: "p.text-mono-m" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Continuar al pago" }),
+    ).not.toBeInTheDocument();
 
-    await pickAvailableSeat();
-    await waitFor(() =>
-      expect(reserve).toHaveBeenCalledWith(event.id, "seat-1"),
+    await pickSeat(user, "A-1");
+    await pickSeat(user, "A-2");
+
+    expect(screen.getByText("US$101.00")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reservar 2 asientos" }),
+    ).toBeEnabled();
+
+    await user.click(
+      screen.getByRole("button", { name: "Reservar 2 asientos" }),
     );
+    const continueButton = await waitForHeldSeats();
 
-    expect(screen.getByText("1 asiento seleccionado")).toBeInTheDocument();
-    expect(
-      screen.getByText("US$65.50", { selector: "p.text-mono-m" }),
-    ).toBeInTheDocument();
-    await waitFor(() => expect(continueButton).toBeEnabled());
-
-    await userEvent.click(continueButton);
+    await user.click(continueButton);
     expect(onContinue).toHaveBeenCalledOnce();
   });
 
-  it("explains the seat limit and blocks further selections", async () => {
+  it("switches seats by reserving the new ones before releasing the old ones", async () => {
     const user = userEvent.setup();
+    renderForm();
+
+    await pickSeat(user, "A-1");
+    await pickSeat(user, "A-2");
+    await user.click(
+      screen.getByRole("button", { name: "Reservar 2 asientos" }),
+    );
+    await waitForHeldSeats();
+    reserve.mockClear();
+    release.mockClear();
+
+    await user.click(await seatCheckbox("A-2"));
+    await pickSeat(user, "A-4");
+
+    expect(
+      screen.getByRole("button", { name: "Cambiar a A-1 y A-4" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continuar al pago" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Tus asientos actuales solo se liberan si el cambio funciona.",
+      ),
+    ).toBeInTheDocument();
+    expect(reserve).not.toHaveBeenCalled();
+
+    await user.click(
+      screen.getByRole("button", { name: "Cambiar a A-1 y A-4" }),
+    );
+
+    await waitFor(() =>
+      expect(reserve).toHaveBeenCalledWith(event.id, "seat-4"),
+    );
+    await waitFor(() =>
+      expect(release).toHaveBeenCalledWith(event.id, "seat-2"),
+    );
+    expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(
+      release.mock.invocationCallOrder[0],
+    );
+
+    expect(await screen.findByText("Cambiado a A-1 y A-4")).toBeInTheDocument();
+    expect(screen.getByText(/Hemos liberado A-2/)).toBeInTheDocument();
+    await waitForHeldSeats();
+  });
+
+  it("releases first for a full switch and restores the old seats when it fails", async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    await pickSeat(user, "A-1");
+    await pickSeat(user, "A-2");
+    await pickSeat(user, "A-4");
+    await user.click(
+      screen.getByRole("button", { name: "Reservar 3 asientos" }),
+    );
+    await waitForHeldSeats();
+    reserve.mockClear();
+    release.mockClear();
     reserve.mockImplementation((_eventId, seatId) =>
       seatId === "seat-5"
-        ? Promise.reject(
-            Object.assign(new AxiosError("Seat limit reached"), {
-              response: {
-                status: 409,
-                data: {
-                  statusCode: "SEAT_LIMIT_REACHED",
-                  message:
-                    "The purchase already holds the maximum number of seats.",
-                },
-              },
-            }),
-          )
+        ? Promise.reject(new Error("Seat conflict"))
+        : Promise.resolve({
+            seatNumber: "A-2",
+            expiresAt: "2026-12-08T12:10:00Z",
+          }),
+    );
+
+    await user.click(await seatCheckbox("A-2"));
+    await user.click(await seatCheckbox("A-4"));
+    await pickSeat(user, "A-5");
+
+    const switchButton = screen.getByRole("button", {
+      name: "Cambiar a A-1 y A-5",
+    });
+    await user.click(switchButton);
+
+    await waitFor(() =>
+      expect(reserve).toHaveBeenCalledWith(event.id, "seat-5"),
+    );
+    expect(release).toHaveBeenCalledWith(event.id, "seat-2");
+    expect(release).toHaveBeenCalledWith(event.id, "seat-4");
+    expect(release.mock.invocationCallOrder[0]).toBeLessThan(
+      reserve.mock.invocationCallOrder[0],
+    );
+
+    await waitFor(() =>
+      expect(reserve).toHaveBeenCalledWith(event.id, "seat-2"),
+    );
+    expect(reserve).toHaveBeenCalledWith(event.id, "seat-4");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No se pudo hacer el cambio.",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Continuar al pago" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Cambiar a A-1 y A-5" }),
+    ).toBeInTheDocument();
+  });
+
+  it("releases the seats it already held when one hold in the batch fails", async () => {
+    const user = userEvent.setup();
+    reserve.mockImplementation((_eventId, seatId) =>
+      seatId === "seat-2"
+        ? Promise.reject(new Error("Seat conflict"))
         : Promise.resolve({
             seatNumber: "A-1",
             expiresAt: "2026-12-08T12:10:00Z",
@@ -256,40 +392,28 @@ describe("seat selection and reservation", () => {
     );
     renderForm();
 
-    for (const name of [
-      /A-1, Disponible/,
-      /A-2, Disponible/,
-      /A-4, Disponible/,
-    ]) {
-      await user.click(await screen.findByRole("checkbox", { name }));
-    }
-    await waitFor(() => expect(reserve).toHaveBeenCalledTimes(3));
+    await pickSeat(user, "A-1");
+    await pickSeat(user, "A-2");
+    await user.click(
+      screen.getByRole("button", { name: "Reservar 2 asientos" }),
+    );
+
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Continuar al pago" }),
-      ).toBeEnabled(),
+      expect(release).toHaveBeenCalledWith(event.id, "seat-1"),
     );
-
-    const extra = screen.getByRole("checkbox", {
-      name: /A-5, Disponible/,
-    });
-    await user.click(extra);
-
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Has alcanzado el máximo de 3 asientos por compra.",
+      "No se pudieron reservar tus asientos.",
     );
-    expect(extra).not.toBeChecked();
     expect(
-      screen.getByRole("checkbox", { name: /A-1, Disponible/ }),
-    ).toBeChecked();
-
-    await user.click(extra);
+      screen.getByRole("button", { name: "Reservar 2 asientos" }),
+    ).toBeEnabled();
     expect(
-      reserve.mock.calls.filter(([, seatId]) => seatId === "seat-5"),
-    ).toHaveLength(1);
+      screen.queryByRole("button", { name: "Continuar al pago" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Nada reservado todavía.")).toBeInTheDocument();
   });
 
-  it("scrolls to the continue button from the floating shortcut", async () => {
+  it("scrolls to the action from the floating shortcut", async () => {
     const user = userEvent.setup();
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
       top: 2000,
@@ -338,27 +462,20 @@ describe("seat selection and reservation", () => {
     }
   });
 
-  it("informs the buyer when a reservation fails", async () => {
-    reserve.mockRejectedValueOnce(new Error("Seat conflict"));
-    renderForm();
-
-    await pickAvailableSeat();
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "No se pudieron actualizar tus asientos.",
-    );
-  });
-
   it("reports a 401 as an expired session", async () => {
     const onSessionExpired = vi.fn();
-    reserve.mockRejectedValueOnce(
+    reserve.mockRejectedValue(
       Object.assign(new AxiosError("Session expired"), {
         response: { status: 401 },
       }),
     );
+    const user = userEvent.setup();
     renderForm(onSessionExpired);
 
-    await pickAvailableSeat();
+    await pickSeat(user, "A-1");
+    await user.click(
+      screen.getByRole("button", { name: "Reservar 1 asiento" }),
+    );
 
     await waitFor(() => expect(onSessionExpired).toHaveBeenCalledOnce());
   });
