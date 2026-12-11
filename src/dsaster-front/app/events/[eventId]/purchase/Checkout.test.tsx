@@ -192,6 +192,43 @@ describe("Checkout", () => {
     expect(currentStep()).toHaveTextContent("Datos");
   });
 
+  it("shows the email error when Booking rejects it", async () => {
+    const user = userEvent.setup();
+    start.mockResolvedValueOnce({
+      status: "invalid",
+      email: "Introduce un correo electrónico válido.",
+    });
+    render(<Checkout event={event} />);
+
+    await user.type(screen.getByLabelText("Nombre completo"), "Ada");
+    await user.type(screen.getByLabelText("Correo electrónico"), "a@a");
+    await user.click(screen.getByRole("button", { name: "Iniciar compra" }));
+
+    expect(
+      await screen.findByText("Introduce un correo electrónico válido."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Correo electrónico")).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(currentStep()).toHaveTextContent("Datos");
+  });
+
+  it("blocks a name over 64 characters without calling the API", async () => {
+    const user = userEvent.setup();
+    render(<Checkout event={event} />);
+
+    await user.type(screen.getByLabelText("Nombre completo"), "a".repeat(65));
+    await user.type(
+      screen.getByLabelText("Correo electrónico"),
+      "ada@example.com",
+    );
+    await user.click(screen.getByRole("button", { name: "Iniciar compra" }));
+
+    expect(
+      screen.getByText("Tu nombre no puede tener más de 64 caracteres."),
+    ).toBeInTheDocument();
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it("starts the purchase and shows the countdown timer", async () => {
     const user = userEvent.setup();
     render(<Checkout event={event} />);
