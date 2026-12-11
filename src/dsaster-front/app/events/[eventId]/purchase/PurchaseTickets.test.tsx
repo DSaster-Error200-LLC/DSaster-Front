@@ -64,7 +64,7 @@ const tickets: TicketResponse[] = [
 ];
 
 describe("PurchaseTickets", () => {
-  it("adds the row and zone from the held seats and orders rowless seats last", () => {
+  it("lists each ticket with its seat and code, rowless seats last", () => {
     render(
       <PurchaseTickets
         event={event}
@@ -72,10 +72,14 @@ describe("PurchaseTickets", () => {
         heldSeats={heldSeats}
         total={195}
         cardLast4="4242"
-        orderId="11112222-3333-4444-8555-666677778888"
       />,
     );
 
-    expect(screen.getByText("I2 · General, J7 · Pro y 3")).toBeInTheDocument();
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "I2 · GeneralTK-2",
+      "J7 · ProTK-1",
+      "3TK-3",
+    ]);
   });
 });

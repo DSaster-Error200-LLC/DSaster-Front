@@ -4,7 +4,7 @@ import type { Event } from "@/api/search";
 import ButtonLink from "@/app/components/ButtonLink";
 import { formatEventDate } from "@/app/lib/date";
 import type { Seat } from "@/app/lib/get-seat-availability";
-import { compareSeatLabels, formatSeatList } from "@/app/lib/seat-labels";
+import { compareSeatLabels } from "@/app/lib/seat-labels";
 
 interface PurchaseTicketsProps {
   readonly event: Event;
@@ -12,7 +12,6 @@ interface PurchaseTicketsProps {
   readonly heldSeats: readonly Seat[];
   readonly total: number;
   readonly cardLast4: string;
-  readonly orderId: string;
 }
 
 function ticketSeatLabel(
@@ -49,27 +48,22 @@ function heldSeatFor(
   );
 }
 
-function orderReference(orderId: string): string | null {
-  const compact = orderId.replaceAll("-", "").toUpperCase();
-  if (compact.length < 8) return null;
-  return `ORD-${compact.slice(0, 4)}-${compact.slice(4, 8)}`;
-}
-
 export default function PurchaseTickets({
   event,
   tickets,
   heldSeats,
   total,
   cardLast4,
-  orderId,
 }: Readonly<PurchaseTicketsProps>) {
   const { day, month, time } = formatEventDate(event.date);
-  const seats = formatSeatList(
-    tickets
-      .map((ticket) => ticketSeatLabel(ticket, heldSeats))
-      .sort(compareSeatLabels),
-  );
-  const order = orderReference(orderId);
+  // Each ticket carries its own validation code, so they are listed next to
+  // the seat they belong to instead of as a single purchase reference.
+  const ticketRows = tickets
+    .map((ticket) => ({
+      code: ticket.ticketCode,
+      label: ticketSeatLabel(ticket, heldSeats),
+    }))
+    .sort((first, second) => compareSeatLabels(first.label, second.label));
 
   return (
     <article className="mx-auto w-full max-w-4xl px-6 py-12 text-center">
@@ -100,15 +94,21 @@ export default function PurchaseTickets({
             {day} {month} · {time} · {event.venue.name}, {event.venue.location}
           </p>
 
-          <div className="mt-(--space-4) flex flex-wrap gap-x-(--space-6) gap-y-(--space-3) border-t border-dashed border-on-brand/40 pt-(--space-4)">
-            <div>
-              <p className="font-mono text-[11px] uppercase tracking-[0.08em]">
-                Asientos
-              </p>
-              <p className="mt-(--space-1) font-mono text-body font-semibold">
-                {seats}
-              </p>
-            </div>
+          <div className="mt-(--space-4) border-t border-dashed border-on-brand/40 pt-(--space-4)">
+            <p className="font-mono text-[11px] uppercase tracking-[0.08em]">
+              Tus entradas
+            </p>
+            <ul className="mt-(--space-2) grid gap-(--space-1)">
+              {ticketRows.map((ticket) => (
+                <li
+                  key={ticket.code}
+                  className="flex flex-wrap items-baseline justify-between gap-x-(--space-3) font-mono text-body-s"
+                >
+                  <span className="font-semibold">{ticket.label}</span>
+                  <span className="break-all opacity-80">{ticket.code}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
 
@@ -129,16 +129,6 @@ export default function PurchaseTickets({
             aria-hidden="true"
             className="absolute -right-2.5 -top-2.5 size-5 rounded-full bg-surface-000 md:hidden"
           />
-          {order && (
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.08em]">
-                Pedido
-              </p>
-              <p className="mt-(--space-1) font-mono text-[12px] font-semibold">
-                {order}
-              </p>
-            </div>
-          )}
           <div>
             <p className="text-display-numeral leading-none">
               {tickets.length}
