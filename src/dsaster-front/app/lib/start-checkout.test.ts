@@ -26,11 +26,12 @@ beforeEach(() => {
 });
 
 describe("startCheckout", () => {
-  it("returns the session expiry", async () => {
+  it("returns the session expiry and purchase id", async () => {
     start.mockResolvedValueOnce({ purchaseId: "p-1", expiresAt: "x" });
     expect(await startCheckout("event-1", buyer)).toEqual({
       status: "success",
       expiresAt: "x",
+      purchaseId: "p-1",
     });
   });
 
