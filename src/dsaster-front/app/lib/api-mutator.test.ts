@@ -80,14 +80,12 @@ describe("API clients", () => {
     },
   );
 
-  it("preserves Orval's venue path while applying the Venue base URL", async () => {
+  it("calls the venue map once under /venues when the base URL is dropped", async () => {
     const config = await captureRequestConfig((adapter) =>
-      getVenueMapRequest("venue-1", undefined, { adapter }),
+      getVenueMapRequest("venue-1", undefined, { adapter, baseURL: "" }),
     );
 
-    expect(config.baseURL).toBe("/venues");
-    expect(config.url).toBe("/venues/venue-1/map");
-    expect(axios.getUri(config)).toBe("/venues/venues/venue-1/map");
+    expect(axios.getUri(config)).toBe("/venues/venue-1/map");
   });
 
   it("retries a failing endpoint at most three times", async () => {

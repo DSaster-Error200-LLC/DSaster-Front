@@ -24,7 +24,11 @@ export function useVenueMap(venueId: string | null): VenueMapState {
 
     const controller = new AbortController();
 
-    void getVenueMap(venueId, undefined, { signal: controller.signal })
+    // Orval's path already starts with /venues; drop the client's /venues base.
+    void getVenueMap(venueId, undefined, {
+      signal: controller.signal,
+      baseURL: "",
+    })
       .then((map) => {
         if (!controller.signal.aborted) {
           setRequestState({
