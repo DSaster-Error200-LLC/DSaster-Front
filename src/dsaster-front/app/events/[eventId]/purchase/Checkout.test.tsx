@@ -355,7 +355,8 @@ describe("Checkout", () => {
     expect(screen.getByText(/con la tarjeta terminada en/)).toBeInTheDocument();
     expect(screen.getByText("4242")).toBeInTheDocument();
     expect(screen.getByText("A-1")).toBeInTheDocument();
-    expect(screen.getByText("ORD-0000-0000")).toBeInTheDocument();
+    expect(screen.getByText("TK-0123456789abcdef")).toBeInTheDocument();
+    expect(screen.queryByText(/^ORD-/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Volver al evento" }),
     ).toHaveAttribute("href", `/events/${event.id}`);

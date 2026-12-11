@@ -23,7 +23,6 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [tickets, setTickets] = useState<readonly TicketResponse[]>([]);
-  const [purchaseId, setPurchaseId] = useState("");
   const [orderTotal, setOrderTotal] = useState(0);
   const [heldSeats, setHeldSeats] = useState<readonly Seat[]>([]);
   const [cardLast4, setCardLast4] = useState("");
@@ -64,9 +63,8 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
         {step === 0 && (
           <BuyerDetails
             event={event}
-            onContinue={(nextExpiresAt, nextPurchaseId) => {
+            onContinue={(nextExpiresAt) => {
               setExpiresAt(nextExpiresAt);
-              setPurchaseId(nextPurchaseId);
               setStep(1);
             }}
           />
@@ -102,7 +100,6 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
             heldSeats={heldSeats}
             total={orderTotal}
             cardLast4={cardLast4}
-            orderId={purchaseId}
           />
         )}
       </div>
