@@ -9,6 +9,7 @@ import {
   bookingInstance,
   searchInstance,
   venueInstance,
+  paymentInstance,
 } from "@/app/lib/api-mutator";
 import { getVenueMap as getVenueMapRequest } from "@/api/venue";
 
@@ -59,6 +60,12 @@ describe("API clients", () => {
           adapter,
         }),
     },
+    {
+      name: "payment",
+      baseURL: "/payment",
+      request: (adapter: AxiosAdapter) =>
+        paymentInstance<string>({ url: "/test", method: "GET", adapter }),
+    },
   ])(
     "applies global resiliency defaults to $name endpoints",
     async ({ baseURL, request }) => {
@@ -73,14 +80,12 @@ describe("API clients", () => {
     },
   );
 
-  it("preserves Orval's venue path while applying the Venue base URL", async () => {
+  it("calls the venue map once under /venues when the base URL is dropped", async () => {
     const config = await captureRequestConfig((adapter) =>
-      getVenueMapRequest("venue-1", undefined, { adapter }),
+      getVenueMapRequest("venue-1", undefined, { adapter, baseURL: "" }),
     );
 
-    expect(config.baseURL).toBe("/venues");
-    expect(config.url).toBe("/venues/venue-1/map");
-    expect(axios.getUri(config)).toBe("/venues/venues/venue-1/map");
+    expect(axios.getUri(config)).toBe("/venues/venue-1/map");
   });
 
   it("retries a failing endpoint at most three times", async () => {

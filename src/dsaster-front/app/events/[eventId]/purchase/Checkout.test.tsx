@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import {
   getSeatAvailability,
   SeatStatus,
 } from "@/app/lib/get-seat-availability";
+import { authorizeCard, payPurchase, requestPaymentToken } from "@/app/lib/pay";
 import { startCheckout } from "@/app/lib/start-checkout";
 
 const { mockReplace } = vi.hoisted(() => ({ mockReplace: vi.fn() }));
@@ -16,6 +18,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace }),
 }));
 vi.mock("@/app/lib/start-checkout", () => ({ startCheckout: vi.fn() }));
+vi.mock("@/app/lib/pay", () => ({
+  requestPaymentToken: vi.fn(),
+  authorizeCard: vi.fn(),
+  payPurchase: vi.fn(),
+}));
 vi.mock("@/app/lib/get-seat-availability", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/get-seat-availability")>()),
   getSeatAvailability: vi.fn(),
@@ -60,6 +67,16 @@ const start = vi.mocked(startCheckout);
 const getSeats = vi.mocked(getSeatAvailability);
 const getMap = vi.mocked(getVenueMap);
 const reserve = vi.mocked(reserveSeat);
+const requestToken = vi.mocked(requestPaymentToken);
+const authorize = vi.mocked(authorizeCard);
+const pay = vi.mocked(payPurchase);
+const ticket = {
+  eventId: event.id,
+  seatNumber: "A-1",
+  row: "A",
+  ticketCode: "TK-0123456789abcdef",
+  createdAt: "2026-12-09T00:00:00Z",
+};
 
 function futureExpiry(): string {
   return new Date(Date.now() + 10 * 60_000).toISOString();
@@ -76,6 +93,11 @@ beforeEach(() => {
     expiresAt: futureExpiry(),
   });
   mockReplace.mockReset();
+  requestToken
+    .mockReset()
+    .mockResolvedValue({ status: "success", token: "pay_tok_1" });
+  authorize.mockReset().mockResolvedValue({ status: "authorized" });
+  pay.mockReset().mockResolvedValue({ status: "success", tickets: [ticket] });
 });
 
 function currentStep() {
@@ -92,6 +114,47 @@ async function fillBuyerDetails(user = userEvent.setup()) {
   );
   await user.click(screen.getByRole("button", { name: "Iniciar compra" }));
   await screen.findByRole("heading", { name: "Elige tus asientos", level: 1 });
+}
+
+async function goToPayment(user = userEvent.setup(), strict = false) {
+  getSeats.mockResolvedValue({
+    status: "success",
+    seats: [
+      {
+        eventSeatId: "ticket-1",
+        seatNumber: "A-1",
+        status: SeatStatus.Available,
+        price: 0,
+      },
+    ],
+  });
+  const checkout = <Checkout event={event} />;
+  render(strict ? <StrictMode>{checkout}</StrictMode> : checkout);
+  await fillBuyerDetails(user);
+  await user.click(
+    await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
+  );
+  const continueButton = screen.getByRole("button", {
+    name: "Continuar al pago",
+  });
+  await waitFor(() => expect(continueButton).toBeEnabled());
+  await user.click(continueButton);
+  await waitFor(() =>
+    expect(screen.getByLabelText("Número de tarjeta")).toBeEnabled(),
+  );
+}
+
+async function fillCard(
+  user: ReturnType<typeof userEvent.setup>,
+  number: string,
+) {
+  await user.clear(screen.getByLabelText("Número de tarjeta"));
+  await user.type(screen.getByLabelText("Número de tarjeta"), number);
+  await user.clear(screen.getByLabelText("Fecha de vencimiento"));
+  await user.type(screen.getByLabelText("Fecha de vencimiento"), "12/30");
+  await user.clear(screen.getByLabelText("CVV"));
+  await user.type(screen.getByLabelText("CVV"), "123");
+  await user.click(screen.getByRole("button", { name: "Pagar" }));
 }
 
 describe("Checkout", () => {
@@ -224,5 +287,127 @@ describe("Checkout", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "Tu tiempo para completar la compra terminó.",
     );
+  });
+
+  it("pays with a card and shows the tickets", async () => {
+    const user = userEvent.setup();
+    await goToPayment(user);
+
+    await fillCard(user, "4242 4242 4242 4242");
+
+    expect(
+      await screen.findByRole("heading", { name: "¡Listo!" }),
+    ).toBeInTheDocument();
+    expect(authorize).toHaveBeenCalledWith(
+      "pay_tok_1",
+      { number: "4242424242424242", expiry: "12/30", cvv: "123" },
+      expect.any(String),
+    );
+    expect(pay).toHaveBeenCalledOnce();
+    expect(currentStep()).toHaveTextContent("Listo");
+    expect(screen.getByText("TK-0123456789abcdef")).toBeInTheDocument();
+    expect(screen.getByText("Fila A · Asiento A-1")).toBeInTheDocument();
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+  });
+
+  it("asks Booking for the payment token once in Strict Mode", async () => {
+    await goToPayment(userEvent.setup(), true);
+
+    expect(requestToken).toHaveBeenCalledOnce();
+  });
+
+  it("blocks an invalid card without calling Payment", async () => {
+    const user = userEvent.setup();
+    await goToPayment(user);
+
+    await user.click(screen.getByRole("button", { name: "Pagar" }));
+
+    expect(
+      screen.getByText("Introduce el número de tu tarjeta."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Número de tarjeta")).toHaveFocus();
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
+  it("formats the card as the buyer types and moves to the next field", async () => {
+    const user = userEvent.setup();
+    await goToPayment(user);
+
+    await user.type(
+      screen.getByLabelText("Número de tarjeta"),
+      "4242424242424242",
+    );
+    expect(screen.getByLabelText("Número de tarjeta")).toHaveValue(
+      "4242 4242 4242 4242",
+    );
+    expect(screen.getByLabelText("Fecha de vencimiento")).toHaveFocus();
+
+    await user.keyboard("1230");
+    expect(screen.getByLabelText("Fecha de vencimiento")).toHaveValue("12/30");
+    expect(screen.getByLabelText("CVV")).toHaveFocus();
+  });
+
+  it("asks for the 4-digit code on American Express", async () => {
+    const user = userEvent.setup();
+    await goToPayment(user);
+
+    await user.type(
+      screen.getByLabelText("Número de tarjeta"),
+      "378282246310005",
+    );
+    await user.type(screen.getByLabelText("CVV"), "123");
+    await user.tab();
+
+    expect(
+      screen.getByText("El código de seguridad tiene 4 dígitos."),
+    ).toBeInTheDocument();
+  });
+
+  it("lets the buyer try another card after a decline", async () => {
+    const user = userEvent.setup();
+    authorize.mockResolvedValueOnce({ status: "declined" });
+    await goToPayment(user);
+
+    await fillCard(user, "4000000000000002");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Tu tarjeta fue rechazada. Prueba con otra tarjeta.",
+    );
+    expect(pay).not.toHaveBeenCalled();
+
+    await fillCard(user, "4242424242424242");
+    expect(
+      await screen.findByRole("heading", { name: "¡Listo!" }),
+    ).toBeInTheDocument();
+    const [first, second] = authorize.mock.calls.map((call) => call[2]);
+    expect(first).not.toBe(second);
+  });
+
+  it("ends the purchase when the payment token is void", async () => {
+    const user = userEvent.setup();
+    authorize.mockResolvedValueOnce({ status: "void" });
+    await goToPayment(user);
+
+    await fillCard(user, "4000000000000002");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Demasiados intentos de pago. La compra no se puede completar.",
+    );
+    expect(screen.getByRole("button", { name: "Pagar" })).toBeDisabled();
+    expect(screen.getByLabelText("Número de tarjeta")).toBeDisabled();
+  });
+
+  it("reuses the payment key when the buyer retries the sale", async () => {
+    const user = userEvent.setup();
+    pay.mockResolvedValueOnce({ status: "error", message: "Sin respuesta." });
+    await goToPayment(user);
+
+    await fillCard(user, "4242424242424242");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Sin respuesta.",
+    );
+    await fillCard(user, "4242424242424242");
+
+    await screen.findByRole("heading", { name: "¡Listo!" });
+    expect(pay.mock.calls[0][0]).toBe(pay.mock.calls[1][0]);
   });
 });

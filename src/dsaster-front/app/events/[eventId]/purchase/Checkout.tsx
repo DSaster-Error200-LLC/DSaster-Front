@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { StepIndicator } from "@dsaster/ui";
+import type { TicketResponse } from "@/api/booking";
 import type { Event } from "@/api/search";
 import { TopAlert } from "@/app/components/TopAlert";
 import BuyerDetails from "@/app/events/[eventId]/purchase/BuyerDetails";
+import PaymentDetails from "@/app/events/[eventId]/purchase/PaymentDetails";
 import PurchaseDetails from "@/app/events/[eventId]/purchase/PurchaseDetails";
+import PurchaseTickets from "@/app/events/[eventId]/purchase/PurchaseTickets";
 import { PurchaseTimer } from "@/app/events/[eventId]/purchase/components";
 
 interface CheckoutProps {
@@ -18,6 +21,7 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
   const [step, setStep] = useState(0);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  const [tickets, setTickets] = useState<readonly TicketResponse[]>([]);
   const panelRef = useRef<HTMLDivElement>(null);
 
   // The previous step unmounts, so move focus to the new one instead of losing it.
@@ -65,15 +69,19 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
             onSessionExpired={returnToDetails}
           />
         )}
-        {step > 1 && (
-          // TODO: build the payment and confirmation steps.
-          <section className="mx-auto max-w-xl px-6 py-12">
-            <h1 className="text-display-l uppercase text-ink">{steps[step]}</h1>
-            <p className="mt-3 text-body text-ink-muted">
-              Disponible próximamente.
-            </p>
-          </section>
+        {step === 2 && (
+          <PaymentDetails
+            event={event}
+            onPaid={(paidTickets) => {
+              setTickets(paidTickets);
+              // The purchase is done: stop the session countdown.
+              setExpiresAt(null);
+              setStep(3);
+            }}
+            onSessionExpired={returnToDetails}
+          />
         )}
+        {step === 3 && <PurchaseTickets event={event} tickets={tickets} />}
       </div>
     </>
   );
