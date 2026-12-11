@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@/api/search";
@@ -308,7 +308,12 @@ describe("Checkout", () => {
       expect.any(String),
     );
     expect(pay).toHaveBeenCalledOnce();
-    expect(currentStep()).toHaveTextContent("Listo");
+    const stepItems = within(
+      screen.getByRole("list", { name: "Pasos de compra" }),
+    ).getAllByRole("listitem");
+    expect(stepItems[3]).toHaveClass("is-done");
+    expect(stepItems[3]).toHaveTextContent("Listo");
+    expect(stepItems[3]).toHaveTextContent("(completado)");
     expect(screen.getByText(/US\$65\.50/)).toBeInTheDocument();
     expect(screen.getByText(/con la tarjeta terminada en/)).toBeInTheDocument();
     expect(screen.getByText("4242")).toBeInTheDocument();

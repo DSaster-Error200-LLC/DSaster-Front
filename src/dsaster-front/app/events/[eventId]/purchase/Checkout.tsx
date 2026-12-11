@@ -28,6 +28,8 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
   const [heldSeats, setHeldSeats] = useState<readonly Seat[]>([]);
   const [cardLast4, setCardLast4] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
+  // On the last tab the purchase is complete, so every step is marked done.
+  const visibleStep = step === steps.length - 1 ? steps.length : step;
 
   // The previous step unmounts, so move focus to the new one instead of losing it.
   useEffect(() => {
@@ -41,13 +43,13 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-xl items-start justify-between gap-4 px-6 pt-12">
+      <div className="mx-auto flex w-full max-w-3xl flex-col items-start gap-3 px-6 pt-12 sm:flex-row sm:items-start sm:justify-between">
         <StepIndicator
           steps={steps}
-          current={step}
+          current={visibleStep}
           label="Pasos de compra"
           completedLabel="(completado)"
-          className="min-w-0 flex-1"
+          className="w-full min-w-0 sm:flex-1 [&_.ds-step-label]:shrink-0"
         />
         {expiresAt && (
           <PurchaseTimer expiresAt={expiresAt} onExpire={returnToDetails} />
