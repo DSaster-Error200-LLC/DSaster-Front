@@ -2,7 +2,7 @@ import { Icon, Notice, formatMoney } from "@dsaster/ui";
 import type { SeatsState } from "@/app/events/[eventId]/purchase/hooks/useSeats";
 import { assertNever } from "@/app/lib/assert-never";
 import { SeatStatus, type Seat } from "@/app/lib/get-seat-availability";
-import { seatCountLabel } from "@/app/lib/seat-labels";
+import { seatCountLabel, seatDisplayLabel } from "@/app/lib/seat-labels";
 
 interface SeatMapProps {
   readonly state: SeatsState;
@@ -165,6 +165,7 @@ export function SeatMap({
                     !isBlockedByLimit;
                   const isToggleable = !disabled && canToggle;
                   const label = tileLabel(isSelected, isHeld, style.label);
+                  const seatLabel = seatDisplayLabel(seat);
 
                   return (
                     <label
@@ -177,12 +178,12 @@ export function SeatMap({
                         value={seat.eventSeatId}
                         checked={isSelected}
                         disabled={!isToggleable}
-                        aria-label={`${seat.seatNumber}, ${label}, ${formatMoney(seat.price, "USD")}`}
+                        aria-label={`${seatLabel}, ${label}, ${formatMoney(seat.price, "USD")}`}
                         onChange={() => onToggle(seat)}
                         className="sr-only"
                       />
                       {isSelected && isHeld && <Icon name="check" size={14} />}
-                      <span className="text-mono-m">{seat.seatNumber}</span>
+                      <span className="text-mono-m">{seatLabel}</span>
                       <span className="text-body-s">{label}</span>
                       <span className="text-body-s">
                         {formatMoney(seat.price, "USD")}

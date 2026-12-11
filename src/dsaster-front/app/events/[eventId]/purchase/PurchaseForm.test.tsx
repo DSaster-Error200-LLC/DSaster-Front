@@ -278,7 +278,13 @@ describe("seat selection and reservation", () => {
 
     await user.click(continueButton);
     expect(onContinue).toHaveBeenCalledOnce();
-    expect(onContinue).toHaveBeenCalledWith(101);
+    expect(onContinue).toHaveBeenCalledWith(
+      101,
+      expect.arrayContaining([
+        expect.objectContaining({ eventSeatId: "seat-1" }),
+        expect.objectContaining({ eventSeatId: "seat-2" }),
+      ]),
+    );
   });
 
   it("switches seats by reserving the new ones before releasing the old ones", async () => {

@@ -1,0 +1,66 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { TicketResponse } from "@/api/booking";
+import type { Event } from "@/api/search";
+import PurchaseTickets from "@/app/events/[eventId]/purchase/PurchaseTickets";
+import { SeatStatus, type Seat } from "@/app/lib/get-seat-availability";
+
+const event: Event = {
+  id: "event-1",
+  name: "Evento del backend",
+  artist: "Artista del backend",
+  date: "2026-10-18T20:30:00Z",
+  venue: {
+    id: "venue-1",
+    name: "Recinto del backend",
+    location: "Ciudad del backend",
+  },
+};
+const heldSeats: Seat[] = [
+  {
+    eventSeatId: "seat-1",
+    seatNumber: "7",
+    row: "J",
+    status: SeatStatus.Available,
+    price: 65,
+  },
+  {
+    eventSeatId: "seat-2",
+    seatNumber: "I2",
+    status: SeatStatus.Available,
+    price: 65,
+  },
+];
+const tickets: TicketResponse[] = [
+  {
+    eventId: event.id,
+    seatNumber: "7",
+    row: null,
+    ticketCode: "TK-1",
+    createdAt: "2026-12-09T00:00:00Z",
+  },
+  {
+    eventId: event.id,
+    seatNumber: "2",
+    row: null,
+    ticketCode: "TK-2",
+    createdAt: "2026-12-09T00:00:00Z",
+  },
+];
+
+describe("PurchaseTickets", () => {
+  it("adds the row letter from the held seats when tickets omit it", () => {
+    render(
+      <PurchaseTickets
+        event={event}
+        tickets={tickets}
+        heldSeats={heldSeats}
+        total={130}
+        cardLast4="4242"
+        orderId="11112222-3333-4444-8555-666677778888"
+      />,
+    );
+
+    expect(screen.getByText("J7 y I2")).toBeInTheDocument();
+  });
+});

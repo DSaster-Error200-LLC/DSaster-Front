@@ -7,7 +7,11 @@ import {
   type GetSeatAvailabilityResult,
   type Seat,
 } from "@/app/lib/get-seat-availability";
-import { formatSeatList, seatCountLabel } from "@/app/lib/seat-labels";
+import {
+  formatSeatList,
+  seatCountLabel,
+  seatDisplayLabel,
+} from "@/app/lib/seat-labels";
 
 export type SeatsState =
   { readonly status: "loading" } | GetSeatAvailabilityResult;
@@ -439,7 +443,8 @@ function labelsFor(
 }
 
 function seatLabel(seats: readonly Seat[], id: string): string {
-  return seats.find((seat) => seat.eventSeatId === id)?.seatNumber ?? id;
+  const seat = seats.find((candidate) => candidate.eventSeatId === id);
+  return seat ? seatDisplayLabel(seat) : id;
 }
 
 function holdNoticeTitle(labels: readonly string[]): string {

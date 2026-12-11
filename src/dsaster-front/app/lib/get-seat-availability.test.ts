@@ -23,6 +23,7 @@ describe("getSeatAvailability", () => {
       {
         eventSeatId: "seat-1",
         seatNumber: "A-1",
+        row: "A",
         status: "Available",
         zoneId: "zone-a",
         price: 65500,
@@ -56,6 +57,7 @@ describe("getSeatAvailability", () => {
         {
           eventSeatId: "seat-1",
           seatNumber: "A-1",
+          row: "A",
           status: SeatStatus.Available,
           price: 65.5,
         },

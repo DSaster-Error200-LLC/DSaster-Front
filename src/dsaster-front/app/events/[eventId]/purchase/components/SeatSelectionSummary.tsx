@@ -1,5 +1,6 @@
 import { PriceRow } from "@dsaster/ui";
 import type { Seat } from "@/app/lib/get-seat-availability";
+import { seatDisplayLabel } from "@/app/lib/seat-labels";
 
 interface SeatSelectionSummaryProps {
   readonly heldSeats: readonly Seat[];
@@ -16,7 +17,7 @@ function SeatChips({ seats }: Readonly<{ seats: readonly Seat[] }>) {
           key={seat.eventSeatId}
           className="rounded-(--radius-pill) border border-line-strong bg-surface-000 px-(--space-3) py-(--space-1) font-mono text-mono-m text-ink"
         >
-          {seat.seatNumber}
+          {seatDisplayLabel(seat)}
         </li>
       ))}
     </ul>
@@ -61,7 +62,7 @@ export function SeatSelectionSummary({
             {heldSeats.map((seat) => (
               <PriceRow
                 key={seat.eventSeatId}
-                label={seat.seatNumber}
+                label={seatDisplayLabel(seat)}
                 sublabel="Reservado para ti"
                 amount={seat.price}
                 currency="USD"

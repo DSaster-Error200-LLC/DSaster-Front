@@ -11,6 +11,8 @@ export const SeatStatus = EventSeatAvailabilityStatus;
 export interface Seat {
   readonly eventSeatId: string;
   readonly seatNumber: string;
+  /** Row label when the API provides one (e.g. `J` for seat `J7`). */
+  readonly row?: string | null;
   readonly status: SeatStatus;
   /** Price in US dollars; `0` when the API cannot resolve the seat's zone. */
   readonly price: number;
@@ -42,6 +44,7 @@ function toSeat(seat: EventSeatAvailability): Seat {
   return {
     eventSeatId: seat.eventSeatId,
     seatNumber: seat.seatNumber,
+    ...(seat.row == null ? {} : { row: seat.row }),
     status: seat.status,
     // BookingService prices are integer thousandths of a US dollar
     // (65500 is $65.50); a null price means the zone could not be resolved.

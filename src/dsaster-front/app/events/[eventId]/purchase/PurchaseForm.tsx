@@ -13,11 +13,16 @@ import {
   type SeatsState,
 } from "@/app/events/[eventId]/purchase/hooks/useSeats";
 import { useVenueMap } from "@/app/events/[eventId]/purchase/hooks/useVenueMap";
-import { formatSeatList, seatCountLabel } from "@/app/lib/seat-labels";
+import type { Seat } from "@/app/lib/get-seat-availability";
+import {
+  formatSeatList,
+  seatCountLabel,
+  seatDisplayLabel,
+} from "@/app/lib/seat-labels";
 
 interface PurchaseFormProps {
   readonly event: Event;
-  readonly onContinue: (total: number) => void;
+  readonly onContinue: (total: number, heldSeats: readonly Seat[]) => void;
   readonly onSessionExpired: () => void;
 }
 
@@ -162,7 +167,7 @@ export default function PurchaseForm({
                 size="lg"
                 block
                 iconRight="chevron-right"
-                onClick={() => onContinue(total)}
+                onClick={() => onContinue(total, seats.heldSeats)}
                 disabled={seats.busy !== null}
               >
                 Continuar al pago
@@ -180,7 +185,7 @@ export default function PurchaseForm({
               >
                 {pendingLabel ??
                   switchButtonLabel(
-                    seats.selectedSeats.map((seat) => seat.seatNumber),
+                    seats.selectedSeats.map((seat) => seatDisplayLabel(seat)),
                   )}
               </Button>
             )}

@@ -3,10 +3,11 @@ import { Icon } from "@dsaster/ui";
 import type { Event } from "@/api/search";
 import PurchaseForm from "@/app/events/[eventId]/purchase/PurchaseForm";
 import { formatEventDate } from "@/app/lib/date";
+import type { Seat } from "@/app/lib/get-seat-availability";
 
 interface PurchaseDetailsProps {
   readonly event: Event;
-  readonly onContinue: (total: number) => void;
+  readonly onContinue: (total: number, heldSeats: readonly Seat[]) => void;
   readonly onSessionExpired: () => void;
 }
 

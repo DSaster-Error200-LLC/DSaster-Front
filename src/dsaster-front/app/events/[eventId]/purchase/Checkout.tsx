@@ -9,6 +9,7 @@ import PaymentDetails from "@/app/events/[eventId]/purchase/PaymentDetails";
 import PurchaseDetails from "@/app/events/[eventId]/purchase/PurchaseDetails";
 import PurchaseTickets from "@/app/events/[eventId]/purchase/PurchaseTickets";
 import { PurchaseTimer } from "@/app/events/[eventId]/purchase/components";
+import type { Seat } from "@/app/lib/get-seat-availability";
 
 interface CheckoutProps {
   readonly event: Event;
@@ -24,6 +25,7 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
   const [tickets, setTickets] = useState<readonly TicketResponse[]>([]);
   const [purchaseId, setPurchaseId] = useState("");
   const [orderTotal, setOrderTotal] = useState(0);
+  const [heldSeats, setHeldSeats] = useState<readonly Seat[]>([]);
   const [cardLast4, setCardLast4] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -70,8 +72,9 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
         {step === 1 && (
           <PurchaseDetails
             event={event}
-            onContinue={(total) => {
+            onContinue={(total, nextHeldSeats) => {
               setOrderTotal(total);
+              setHeldSeats(nextHeldSeats);
               setStep(2);
             }}
             onSessionExpired={returnToDetails}
@@ -94,6 +97,7 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
           <PurchaseTickets
             event={event}
             tickets={tickets}
+            heldSeats={heldSeats}
             total={orderTotal}
             cardLast4={cardLast4}
             orderId={purchaseId}

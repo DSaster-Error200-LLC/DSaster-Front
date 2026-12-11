@@ -3,21 +3,50 @@ import type { TicketResponse } from "@/api/booking";
 import type { Event } from "@/api/search";
 import ButtonLink from "@/app/components/ButtonLink";
 import { formatEventDate } from "@/app/lib/date";
+import type { Seat } from "@/app/lib/get-seat-availability";
 import { formatSeatList } from "@/app/lib/seat-labels";
 
 interface PurchaseTicketsProps {
   readonly event: Event;
   readonly tickets: readonly TicketResponse[];
+  readonly heldSeats: readonly Seat[];
   readonly total: number;
   readonly cardLast4: string;
   readonly orderId: string;
 }
 
-function ticketSeatLabel({ row, seatNumber }: TicketResponse): string {
-  // The API may send the full label ("A-1") or only the seat ("6") with the
-  // row beside it. Show one readable label either way.
-  if (row && !seatNumber.startsWith(row)) return `${row}${seatNumber}`;
-  return seatNumber;
+function ticketSeatLabel(
+  ticket: TicketResponse,
+  heldSeats: readonly Seat[],
+): string {
+  const held = heldSeatFor(ticket, heldSeats);
+  const row = ticket.row ?? held?.row ?? null;
+  // The API may send the label with the row ("J7"), only the number ("7"), or
+  // a ticket row that is null. Add the row when it is known and missing.
+  if (row && !ticket.seatNumber.startsWith(row)) {
+    return `${row}${ticket.seatNumber}`;
+  }
+  // The selection screen may carry the row inside the seat label ("J7") while
+  // the ticket only repeats the number ("7"). Prefer the fuller seat label.
+  if (
+    held &&
+    !/[A-Za-z]/.test(ticket.seatNumber) &&
+    /[A-Za-z]/.test(held.seatNumber)
+  ) {
+    return held.seatNumber;
+  }
+  return ticket.seatNumber;
+}
+
+function heldSeatFor(
+  ticket: TicketResponse,
+  heldSeats: readonly Seat[],
+): Seat | undefined {
+  const digits = ticket.seatNumber.replaceAll(/\D/g, "");
+  return (
+    heldSeats.find((seat) => seat.seatNumber === ticket.seatNumber) ??
+    heldSeats.find((seat) => seat.seatNumber.replaceAll(/\D/g, "") === digits)
+  );
 }
 
 function orderReference(orderId: string): string | null {
@@ -29,12 +58,15 @@ function orderReference(orderId: string): string | null {
 export default function PurchaseTickets({
   event,
   tickets,
+  heldSeats,
   total,
   cardLast4,
   orderId,
 }: Readonly<PurchaseTicketsProps>) {
   const { day, month, time } = formatEventDate(event.date);
-  const seats = formatSeatList(tickets.map(ticketSeatLabel));
+  const seats = formatSeatList(
+    tickets.map((ticket) => ticketSeatLabel(ticket, heldSeats)),
+  );
   const order = orderReference(orderId);
 
   return (
