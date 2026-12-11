@@ -4,6 +4,7 @@ import {
   getEventSeats,
   type EventSeatAvailability,
 } from "@/api/booking";
+import { compareSeats } from "@/app/lib/seat-labels";
 
 export type SeatStatus = EventSeatAvailabilityStatus;
 export const SeatStatus = EventSeatAvailabilityStatus;
@@ -33,7 +34,10 @@ export async function getSeatAvailability(
 ): Promise<GetSeatAvailabilityResult> {
   try {
     const seats = await getEventSeats(eventId, { signal });
-    return { status: "success", seats: seats.map(toSeat) };
+    return {
+      status: "success",
+      seats: seats.map(toSeat).sort(compareSeats),
+    };
   } catch (error) {
     const status = isAxiosError(error) ? error.response?.status : undefined;
     return { status: status === 404 ? "missing" : "error" };

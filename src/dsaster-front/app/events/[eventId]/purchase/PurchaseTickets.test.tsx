@@ -30,6 +30,12 @@ const heldSeats: Seat[] = [
     status: SeatStatus.Available,
     price: 65,
   },
+  {
+    eventSeatId: "seat-3",
+    seatNumber: "3",
+    status: SeatStatus.Available,
+    price: 65,
+  },
 ];
 const tickets: TicketResponse[] = [
   {
@@ -46,21 +52,28 @@ const tickets: TicketResponse[] = [
     ticketCode: "TK-2",
     createdAt: "2026-12-09T00:00:00Z",
   },
+  {
+    eventId: event.id,
+    seatNumber: "3",
+    row: null,
+    ticketCode: "TK-3",
+    createdAt: "2026-12-09T00:00:00Z",
+  },
 ];
 
 describe("PurchaseTickets", () => {
-  it("adds the row letter from the held seats when tickets omit it", () => {
+  it("adds the row letter from the held seats and orders seats without a row first", () => {
     render(
       <PurchaseTickets
         event={event}
         tickets={tickets}
         heldSeats={heldSeats}
-        total={130}
+        total={195}
         cardLast4="4242"
         orderId="11112222-3333-4444-8555-666677778888"
       />,
     );
 
-    expect(screen.getByText("J7 y I2")).toBeInTheDocument();
+    expect(screen.getByText("3, I2 y J7")).toBeInTheDocument();
   });
 });

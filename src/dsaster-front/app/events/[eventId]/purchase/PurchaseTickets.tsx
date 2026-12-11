@@ -4,7 +4,7 @@ import type { Event } from "@/api/search";
 import ButtonLink from "@/app/components/ButtonLink";
 import { formatEventDate } from "@/app/lib/date";
 import type { Seat } from "@/app/lib/get-seat-availability";
-import { formatSeatList } from "@/app/lib/seat-labels";
+import { compareSeatLabels, formatSeatList } from "@/app/lib/seat-labels";
 
 interface PurchaseTicketsProps {
   readonly event: Event;
@@ -65,7 +65,9 @@ export default function PurchaseTickets({
 }: Readonly<PurchaseTicketsProps>) {
   const { day, month, time } = formatEventDate(event.date);
   const seats = formatSeatList(
-    tickets.map((ticket) => ticketSeatLabel(ticket, heldSeats)),
+    tickets
+      .map((ticket) => ticketSeatLabel(ticket, heldSeats))
+      .sort(compareSeatLabels),
   );
   const order = orderReference(orderId);
 

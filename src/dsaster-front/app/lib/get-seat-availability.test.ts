@@ -77,6 +77,64 @@ describe("getSeatAvailability", () => {
     });
   });
 
+  it("orders the returned seats with rowless seats first, then row and number", async () => {
+    eventSeats.mockResolvedValueOnce([
+      {
+        eventSeatId: "seat-a10",
+        seatNumber: "A-10",
+        row: "A",
+        status: "Available",
+        zoneId: "zone-a",
+        price: 1000,
+      },
+      {
+        eventSeatId: "seat-2",
+        seatNumber: "2",
+        status: "Available",
+        zoneId: "zone-a",
+        price: 1000,
+      },
+      {
+        eventSeatId: "seat-a2",
+        seatNumber: "A-2",
+        row: "A",
+        status: "Available",
+        zoneId: "zone-a",
+        price: 1000,
+      },
+      {
+        eventSeatId: "seat-7",
+        seatNumber: "7",
+        status: "Available",
+        zoneId: "zone-a",
+        price: 1000,
+      },
+      {
+        eventSeatId: "seat-b1",
+        seatNumber: "B-1",
+        row: "B",
+        status: "Available",
+        zoneId: "zone-a",
+        price: 1000,
+      },
+    ]);
+
+    const result = await getSeatAvailability(
+      "event-1",
+      new AbortController().signal,
+    );
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") return;
+    expect(result.seats.map((seat) => seat.seatNumber)).toEqual([
+      "2",
+      "7",
+      "A-2",
+      "A-10",
+      "B-1",
+    ]);
+  });
+
   it("reports the documented 404 as a missing event", async () => {
     eventSeats.mockRejectedValueOnce(
       Object.assign(new AxiosError("Event was not found"), {
