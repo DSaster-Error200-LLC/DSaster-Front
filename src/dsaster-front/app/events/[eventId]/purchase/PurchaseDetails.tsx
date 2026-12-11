@@ -3,10 +3,11 @@ import { Icon } from "@dsaster/ui";
 import type { Event } from "@/api/search";
 import PurchaseForm from "@/app/events/[eventId]/purchase/PurchaseForm";
 import { formatEventDate } from "@/app/lib/date";
+import type { Seat } from "@/app/lib/get-seat-availability";
 
 interface PurchaseDetailsProps {
   readonly event: Event;
-  readonly onContinue: () => void;
+  readonly onContinue: (total: number, heldSeats: readonly Seat[]) => void;
   readonly onSessionExpired: () => void;
 }
 
@@ -18,7 +19,7 @@ export default function PurchaseDetails({
   const { day, month, time } = formatEventDate(event.date);
 
   return (
-    <article className="mx-auto w-full max-w-5xl px-6 py-12">
+    <article className="mx-auto w-full max-w-6xl px-6 py-12">
       <Link
         href={`/events/${event.id}`}
         className="inline-flex items-center gap-2 rounded-(--radius-sm) text-body-s font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
@@ -28,7 +29,7 @@ export default function PurchaseDetails({
       </Link>
 
       <h1 className="mt-(--space-5) text-display-l uppercase text-ink">
-        Seleccionar Asiento
+        Elige tus asientos
       </h1>
 
       <section

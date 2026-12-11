@@ -1,9 +1,10 @@
 import { StrictMode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@/api/search";
 import { reserveSeat } from "@/api/booking";
+import { getVenueMap, type MapVersion } from "@/api/venue";
 import Checkout from "@/app/events/[eventId]/purchase/Checkout";
 import {
   getSeatAvailability,
@@ -31,6 +32,10 @@ vi.mock("@/api/booking", async (importOriginal) => ({
   reserveSeat: vi.fn(),
   releaseSeat: vi.fn(),
 }));
+vi.mock("@/api/venue", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/venue")>()),
+  getVenueMap: vi.fn(),
+}));
 
 const event: Event = {
   id: "event-1",
@@ -43,8 +48,24 @@ const event: Event = {
     location: "Ciudad del backend",
   },
 };
+const venueMap: MapVersion = {
+  venueId: "venue-1",
+  version: 1,
+  createdAt: "2026-12-09T12:00:00Z",
+  stage: {
+    outline: [
+      { x: 0.4, y: 0.1 },
+      { x: 0.6, y: 0.1 },
+      { x: 0.6, y: 0.2 },
+      { x: 0.4, y: 0.2 },
+    ],
+  },
+  zones: [],
+  seats: [],
+};
 const start = vi.mocked(startCheckout);
 const getSeats = vi.mocked(getSeatAvailability);
+const getMap = vi.mocked(getVenueMap);
 const reserve = vi.mocked(reserveSeat);
 const requestToken = vi.mocked(requestPaymentToken);
 const authorize = vi.mocked(authorizeCard);
@@ -62,10 +83,13 @@ function futureExpiry(): string {
 }
 
 beforeEach(() => {
-  start
-    .mockReset()
-    .mockResolvedValue({ status: "success", expiresAt: futureExpiry() });
+  start.mockReset().mockResolvedValue({
+    status: "success",
+    expiresAt: futureExpiry(),
+    purchaseId: "00000000-0000-4000-8000-000000000000",
+  });
   getSeats.mockReset().mockResolvedValue({ status: "success", seats: [] });
+  getMap.mockReset().mockResolvedValue(venueMap);
   reserve.mockReset().mockResolvedValue({
     seatNumber: "A-1",
     expiresAt: futureExpiry(),
@@ -91,7 +115,7 @@ async function fillBuyerDetails(user = userEvent.setup()) {
     "ada@example.com ",
   );
   await user.click(screen.getByRole("button", { name: "Iniciar compra" }));
-  await screen.findByRole("heading", { name: "Seleccionar Asiento" });
+  await screen.findByRole("heading", { name: "Elige tus asientos", level: 1 });
 }
 
 async function goToPayment(user = userEvent.setup(), strict = false) {
@@ -102,7 +126,7 @@ async function goToPayment(user = userEvent.setup(), strict = false) {
         eventSeatId: "ticket-1",
         seatNumber: "A-1",
         status: SeatStatus.Available,
-        price: 0,
+        price: 65.5,
       },
     ],
   });
@@ -112,6 +136,7 @@ async function goToPayment(user = userEvent.setup(), strict = false) {
   await user.click(
     await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
   );
+  await user.click(screen.getByRole("button", { name: "Reservar 1 asiento" }));
   const continueButton = screen.getByRole("button", {
     name: "Continuar al pago",
   });
@@ -204,6 +229,13 @@ describe("Checkout", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
     );
+    expect(reserve).not.toHaveBeenCalled();
+
+    const reserveButton = screen.getByRole("button", {
+      name: "Reservar 1 asiento",
+    });
+    await waitFor(() => expect(reserveButton).toBeEnabled());
+    await user.click(reserveButton);
     await waitFor(() =>
       expect(reserve).toHaveBeenCalledWith(event.id, "ticket-1"),
     );
@@ -247,6 +279,7 @@ describe("Checkout", () => {
     start.mockResolvedValue({
       status: "success",
       expiresAt: "2000-01-01T00:00:00Z",
+      purchaseId: "00000000-0000-4000-8000-000000000000",
     });
     render(<Checkout event={event} />);
 
@@ -267,7 +300,7 @@ describe("Checkout", () => {
     await fillCard(user, "4242 4242 4242 4242");
 
     expect(
-      await screen.findByRole("heading", { name: "¡Listo!" }),
+      await screen.findByRole("heading", { name: "¡Ya estás dentro!" }),
     ).toBeInTheDocument();
     expect(authorize).toHaveBeenCalledWith(
       "pay_tok_1",
@@ -275,9 +308,20 @@ describe("Checkout", () => {
       expect.any(String),
     );
     expect(pay).toHaveBeenCalledOnce();
-    expect(currentStep()).toHaveTextContent("Listo");
-    expect(screen.getByText("TK-0123456789abcdef")).toBeInTheDocument();
-    expect(screen.getByText("Fila A · Asiento A-1")).toBeInTheDocument();
+    const stepItems = within(
+      screen.getByRole("list", { name: "Pasos de compra" }),
+    ).getAllByRole("listitem");
+    expect(stepItems[3]).toHaveClass("is-done");
+    expect(stepItems[3]).toHaveTextContent("Listo");
+    expect(stepItems[3]).toHaveTextContent("(completado)");
+    expect(screen.getByText(/US\$65\.50/)).toBeInTheDocument();
+    expect(screen.getByText(/con la tarjeta terminada en/)).toBeInTheDocument();
+    expect(screen.getByText("4242")).toBeInTheDocument();
+    expect(screen.getByText("A-1")).toBeInTheDocument();
+    expect(screen.getByText("ORD-0000-0000")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Volver al evento" }),
+    ).toHaveAttribute("href", `/events/${event.id}`);
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
   });
 
@@ -347,7 +391,7 @@ describe("Checkout", () => {
 
     await fillCard(user, "4242424242424242");
     expect(
-      await screen.findByRole("heading", { name: "¡Listo!" }),
+      await screen.findByRole("heading", { name: "¡Ya estás dentro!" }),
     ).toBeInTheDocument();
     const [first, second] = authorize.mock.calls.map((call) => call[2]);
     expect(first).not.toBe(second);
@@ -378,7 +422,7 @@ describe("Checkout", () => {
     );
     await fillCard(user, "4242424242424242");
 
-    await screen.findByRole("heading", { name: "¡Listo!" });
+    await screen.findByRole("heading", { name: "¡Ya estás dentro!" });
     expect(pay.mock.calls[0][0]).toBe(pay.mock.calls[1][0]);
   });
 });
