@@ -2,7 +2,11 @@ import { Icon, Notice, formatMoney } from "@dsaster/ui";
 import type { SeatsState } from "@/app/events/[eventId]/purchase/hooks/useSeats";
 import { assertNever } from "@/app/lib/assert-never";
 import { SeatStatus, type Seat } from "@/app/lib/get-seat-availability";
-import { seatCountLabel, seatDisplayLabel } from "@/app/lib/seat-labels";
+import {
+  compareSeats,
+  seatCountLabel,
+  seatDisplayLabel,
+} from "@/app/lib/seat-labels";
 
 interface SeatMapProps {
   readonly state: SeatsState;
@@ -71,6 +75,36 @@ function tileClass(
     : "border-ink bg-ink text-surface-000";
 }
 
+interface SeatZoneGroup {
+  readonly key: string;
+  readonly zoneName: string;
+  readonly seats: readonly Seat[];
+}
+
+function groupSeatsByZone(seats: readonly Seat[]): SeatZoneGroup[] {
+  const groups = new Map<string, Seat[]>();
+  for (const seat of seats) {
+    const zoneName = seat.zoneName?.trim();
+    const groupName = zoneName && zoneName.length > 0 ? zoneName : "Sin zona";
+    const group = groups.get(groupName);
+    if (group) group.push(seat);
+    else groups.set(groupName, [seat]);
+  }
+
+  return [...groups.entries()]
+    .map(([zoneName, zoneSeats]) => ({
+      key: zoneName,
+      zoneName,
+      seats: [...zoneSeats].sort(compareSeats),
+    }))
+    .sort((a, b) => {
+      if (a.zoneName === b.zoneName) return 0;
+      if (a.zoneName === "Sin zona") return 1;
+      if (b.zoneName === "Sin zona") return -1;
+      return a.zoneName.localeCompare(b.zoneName);
+    });
+}
+
 export function SeatMap({
   state,
   selectedSeats,
@@ -84,6 +118,43 @@ export function SeatMap({
   );
   const heldTicketIds = new Set(heldSeats.map((seat) => seat.eventSeatId));
   const atLimit = selectedSeats.length >= maxSeats;
+  const zoneGroups =
+    state.status === "success" ? groupSeatsByZone(state.seats) : [];
+
+  function renderSeat(seat: Seat) {
+    const style = statusStyle(seat.status);
+    const isSelected = selectedTicketIds.has(seat.eventSeatId);
+    const isHeld = heldTicketIds.has(seat.eventSeatId);
+    const isBlockedByLimit = !isSelected && !isHeld && atLimit;
+    const canToggle =
+      (seat.status === SeatStatus.Available || isSelected || isHeld) &&
+      !isBlockedByLimit;
+    const isToggleable = !disabled && canToggle;
+    const label = tileLabel(isSelected, isHeld, style.label);
+    const seatLabel = seatDisplayLabel(seat);
+
+    return (
+      <label
+        key={seat.eventSeatId}
+        className={`flex cursor-pointer flex-col items-center gap-(--space-1) rounded-(--radius-md) border px-(--space-2) py-(--space-2) text-center transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${tileClass(isSelected, isHeld, style.tile)} ${isToggleable ? "" : "cursor-not-allowed opacity-70"}`}
+      >
+        <input
+          type="checkbox"
+          name="seats"
+          value={seat.eventSeatId}
+          checked={isSelected}
+          disabled={!isToggleable}
+          aria-label={`${seatLabel}, ${label}, ${formatMoney(seat.price, "USD")}, ${seat.zoneName ?? "sin zona"}`}
+          onChange={() => onToggle(seat)}
+          className="sr-only"
+        />
+        {isSelected && isHeld && <Icon name="check" size={14} />}
+        <span className="text-mono-m">{seatLabel}</span>
+        <span className="text-body-s">{label}</span>
+        <span className="text-body-s">{formatMoney(seat.price, "USD")}</span>
+      </label>
+    );
+  }
 
   return (
     <section
@@ -151,46 +222,25 @@ export function SeatMap({
               <div
                 role="group"
                 aria-labelledby="seat-map-heading"
-                className="mt-(--space-4) grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-(--space-3)"
+                className="mt-(--space-4) grid gap-(--space-6)"
               >
-                {state.seats.map((seat) => {
-                  const style = statusStyle(seat.status);
-                  const isSelected = selectedTicketIds.has(seat.eventSeatId);
-                  const isHeld = heldTicketIds.has(seat.eventSeatId);
-                  const isBlockedByLimit = !isSelected && !isHeld && atLimit;
-                  const canToggle =
-                    (seat.status === SeatStatus.Available ||
-                      isSelected ||
-                      isHeld) &&
-                    !isBlockedByLimit;
-                  const isToggleable = !disabled && canToggle;
-                  const label = tileLabel(isSelected, isHeld, style.label);
-                  const seatLabel = seatDisplayLabel(seat);
-
-                  return (
-                    <label
-                      key={seat.eventSeatId}
-                      className={`flex cursor-pointer flex-col items-center gap-(--space-1) rounded-(--radius-md) border px-(--space-2) py-(--space-2) text-center transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${tileClass(isSelected, isHeld, style.tile)} ${isToggleable ? "" : "cursor-not-allowed opacity-70"}`}
+                {zoneGroups.map((group, index) => (
+                  <section
+                    key={group.key}
+                    aria-labelledby={`seat-zone-${index}`}
+                    className="grid gap-(--space-2)"
+                  >
+                    <h3
+                      id={`seat-zone-${index}`}
+                      className="text-label uppercase tracking-[0.08em] text-ink-muted"
                     >
-                      <input
-                        type="checkbox"
-                        name="seats"
-                        value={seat.eventSeatId}
-                        checked={isSelected}
-                        disabled={!isToggleable}
-                        aria-label={`${seatLabel}, ${label}, ${formatMoney(seat.price, "USD")}`}
-                        onChange={() => onToggle(seat)}
-                        className="sr-only"
-                      />
-                      {isSelected && isHeld && <Icon name="check" size={14} />}
-                      <span className="text-mono-m">{seatLabel}</span>
-                      <span className="text-body-s">{label}</span>
-                      <span className="text-body-s">
-                        {formatMoney(seat.price, "USD")}
-                      </span>
-                    </label>
-                  );
-                })}
+                      {group.zoneName}
+                    </h3>
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-(--space-3)">
+                      {group.seats.map(renderSeat)}
+                    </div>
+                  </section>
+                ))}
               </div>
             </>
           ))}

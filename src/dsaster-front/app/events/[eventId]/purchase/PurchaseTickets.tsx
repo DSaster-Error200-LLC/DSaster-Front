@@ -21,21 +21,21 @@ function ticketSeatLabel(
 ): string {
   const held = heldSeatFor(ticket, heldSeats);
   const row = ticket.row ?? held?.row ?? null;
+  let label = ticket.seatNumber;
   // The API may send the label with the row ("J7"), only the number ("7"), or
   // a ticket row that is null. Add the row when it is known and missing.
   if (row && !ticket.seatNumber.startsWith(row)) {
-    return `${row}${ticket.seatNumber}`;
-  }
-  // The selection screen may carry the row inside the seat label ("J7") while
-  // the ticket only repeats the number ("7"). Prefer the fuller seat label.
-  if (
+    label = `${row}${ticket.seatNumber}`;
+  } else if (
+    // The selection screen may carry the row inside the seat label ("J7")
+    // while the ticket only repeats the number ("7"). Prefer the fuller label.
     held &&
     !/[A-Za-z]/.test(ticket.seatNumber) &&
     /[A-Za-z]/.test(held.seatNumber)
   ) {
-    return held.seatNumber;
+    label = held.seatNumber;
   }
-  return ticket.seatNumber;
+  return held?.zoneName ? `${label} · ${held.zoneName}` : label;
 }
 
 function heldSeatFor(

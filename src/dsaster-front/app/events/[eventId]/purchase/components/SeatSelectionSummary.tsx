@@ -18,6 +18,7 @@ function SeatChips({ seats }: Readonly<{ seats: readonly Seat[] }>) {
           className="rounded-(--radius-pill) border border-line-strong bg-surface-000 px-(--space-3) py-(--space-1) font-mono text-mono-m text-ink"
         >
           {seatDisplayLabel(seat)}
+          {seat.zoneName ? ` · ${seat.zoneName}` : ""}
         </li>
       ))}
     </ul>
@@ -63,7 +64,11 @@ export function SeatSelectionSummary({
               <PriceRow
                 key={seat.eventSeatId}
                 label={seatDisplayLabel(seat)}
-                sublabel="Reservado para ti"
+                sublabel={
+                  seat.zoneName
+                    ? `Reservado para ti · ${seat.zoneName}`
+                    : "Reservado para ti"
+                }
                 amount={seat.price}
                 currency="USD"
               />

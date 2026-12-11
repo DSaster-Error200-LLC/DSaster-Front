@@ -21,12 +21,14 @@ const heldSeats: Seat[] = [
     eventSeatId: "seat-1",
     seatNumber: "7",
     row: "J",
+    zoneName: "Pro",
     status: SeatStatus.Available,
     price: 65,
   },
   {
     eventSeatId: "seat-2",
     seatNumber: "I2",
+    zoneName: "General",
     status: SeatStatus.Available,
     price: 65,
   },
@@ -62,7 +64,7 @@ const tickets: TicketResponse[] = [
 ];
 
 describe("PurchaseTickets", () => {
-  it("adds the row letter from the held seats and orders rowless seats last", () => {
+  it("adds the row and zone from the held seats and orders rowless seats last", () => {
     render(
       <PurchaseTickets
         event={event}
@@ -74,6 +76,6 @@ describe("PurchaseTickets", () => {
       />,
     );
 
-    expect(screen.getByText("I2, J7 y 3")).toBeInTheDocument();
+    expect(screen.getByText("I2 · General, J7 · Pro y 3")).toBeInTheDocument();
   });
 });

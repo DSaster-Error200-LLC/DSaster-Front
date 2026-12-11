@@ -14,6 +14,9 @@ export interface Seat {
   readonly seatNumber: string;
   /** Row label when the API provides one (e.g. `J` for seat `J7`). */
   readonly row?: string | null;
+  /** The event zone the seat belongs to. */
+  readonly zoneId?: string;
+  readonly zoneName?: string | null;
   readonly status: SeatStatus;
   /** Price in US dollars; `0` when the API cannot resolve the seat's zone. */
   readonly price: number;
@@ -34,9 +37,20 @@ export async function getSeatAvailability(
 ): Promise<GetSeatAvailabilityResult> {
   try {
     const seats = await getEventSeats(eventId, { signal });
+    const uniqueSeats = new Map<string, Seat>();
+    for (const seat of seats.map(toSeat)) {
+      // The API can repeat a seat label across zones; those are distinct seats.
+      // Collapse only exact repeats of the same seat within the same zone.
+      const key = [
+        seat.zoneId ?? seat.zoneName ?? "",
+        seat.row ?? "",
+        seat.seatNumber,
+      ].join("|");
+      if (!uniqueSeats.has(key)) uniqueSeats.set(key, seat);
+    }
     return {
       status: "success",
-      seats: seats.map(toSeat).sort(compareSeats),
+      seats: [...uniqueSeats.values()].sort(compareSeats),
     };
   } catch (error) {
     const status = isAxiosError(error) ? error.response?.status : undefined;
@@ -49,6 +63,8 @@ function toSeat(seat: EventSeatAvailability): Seat {
     eventSeatId: seat.eventSeatId,
     seatNumber: seat.seatNumber,
     ...(seat.row == null ? {} : { row: seat.row }),
+    ...(seat.zoneId == null ? {} : { zoneId: seat.zoneId }),
+    ...(seat.zoneName == null ? {} : { zoneName: seat.zoneName }),
     status: seat.status,
     // BookingService prices are integer thousandths of a US dollar
     // (65500 is $65.50); a null price means the zone could not be resolved.

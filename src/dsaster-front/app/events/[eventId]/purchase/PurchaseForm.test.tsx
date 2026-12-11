@@ -1,5 +1,5 @@
 import { AxiosError } from "axios";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@/api/search";
@@ -196,6 +196,67 @@ describe("seat selection and reservation", () => {
       screen.getByRole("checkbox", { name: /A-1, Disponible/ }),
     ).toBeEnabled();
     expect(group).toBeInTheDocument();
+  });
+
+  it("groups the seat map by zone, then by row and number", async () => {
+    getSeats.mockResolvedValueOnce({
+      status: "success",
+      seats: [
+        {
+          eventSeatId: "general-a10",
+          seatNumber: "A-10",
+          row: "A",
+          zoneId: "zone-general",
+          zoneName: "General",
+          status: SeatStatus.Available,
+          price: 10,
+        },
+        {
+          eventSeatId: "pro-b1",
+          seatNumber: "B-1",
+          row: "B",
+          zoneId: "zone-pro",
+          zoneName: "Pro",
+          status: SeatStatus.Available,
+          price: 20,
+        },
+        {
+          eventSeatId: "general-a2",
+          seatNumber: "A-2",
+          row: "A",
+          zoneId: "zone-general",
+          zoneName: "General",
+          status: SeatStatus.Available,
+          price: 10,
+        },
+        {
+          eventSeatId: "pro-a2",
+          seatNumber: "A-2",
+          row: "A",
+          zoneId: "zone-pro",
+          zoneName: "Pro",
+          status: SeatStatus.Available,
+          price: 20,
+        },
+      ],
+    });
+    renderForm();
+
+    const zoneHeadings = await screen.findAllByRole("heading", { level: 3 });
+    expect(zoneHeadings.map((heading) => heading.textContent)).toEqual([
+      "General",
+      "Pro",
+    ]);
+
+    const general = screen.getByRole("region", { name: "General" });
+    const generalSeats = within(general).getAllByRole("checkbox");
+    expect(generalSeats[0]).toHaveAccessibleName(/^A-2,/);
+    expect(generalSeats[1]).toHaveAccessibleName(/^A-10,/);
+
+    const pro = screen.getByRole("region", { name: "Pro" });
+    const proSeats = within(pro).getAllByRole("checkbox");
+    expect(proSeats[0]).toHaveAccessibleName(/^A-2,/);
+    expect(proSeats[1]).toHaveAccessibleName(/^B-1,/);
   });
 
   it("holds the whole selection only when the reserve button is pressed", async () => {
