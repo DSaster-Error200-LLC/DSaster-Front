@@ -5,6 +5,7 @@ import { TopAlert } from "@/app/components/TopAlert";
 import {
   SeatMap,
   SeatSelectionSummary,
+  VenueMap,
 } from "@/app/events/[eventId]/purchase/components";
 import {
   useSeats,
@@ -123,7 +124,6 @@ export default function PurchaseForm({
       <div className="grid grid-cols-1 gap-(--space-6) lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <SeatMap
-            venueMap={venueMap}
             state={seats.state}
             selectedSeats={seats.selectedSeats}
             heldSeats={seats.heldSeats}
@@ -188,6 +188,10 @@ export default function PurchaseForm({
             <p className="mt-(--space-2) text-center text-body-s text-ink-muted">
               {actionHelp(seats.hasHeldSeats, seats.selectionMatchesHeld)}
             </p>
+          </div>
+
+          <div className="mt-(--space-5)">
+            <VenueMap venueMap={venueMap} />
           </div>
         </aside>
       </div>

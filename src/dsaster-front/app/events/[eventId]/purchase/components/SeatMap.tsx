@@ -1,12 +1,10 @@
 import { Icon, Notice, formatMoney } from "@dsaster/ui";
 import type { SeatsState } from "@/app/events/[eventId]/purchase/hooks/useSeats";
-import type { VenueMapState } from "@/app/events/[eventId]/purchase/hooks/useVenueMap";
 import { assertNever } from "@/app/lib/assert-never";
 import { SeatStatus, type Seat } from "@/app/lib/get-seat-availability";
 import { seatCountLabel } from "@/app/lib/seat-labels";
 
 interface SeatMapProps {
-  readonly venueMap: VenueMapState;
   readonly state: SeatsState;
   readonly selectedSeats: readonly Seat[];
   readonly heldSeats: readonly Seat[];
@@ -74,7 +72,6 @@ function tileClass(
 }
 
 export function SeatMap({
-  venueMap,
   state,
   selectedSeats,
   heldSeats,
@@ -91,7 +88,7 @@ export function SeatMap({
   return (
     <section
       aria-labelledby="seat-map-heading"
-      className="mb-(--space-6) grid grid-cols-1 gap-(--space-6) border-b border-line pb-(--space-6) lg:grid-cols-2"
+      className="border-b border-line pb-(--space-6)"
     >
       <div>
         <h2 id="seat-map-heading" className="text-heading-m text-ink">
@@ -154,7 +151,7 @@ export function SeatMap({
               <div
                 role="group"
                 aria-labelledby="seat-map-heading"
-                className="mt-(--space-4) grid grid-cols-4 gap-(--space-3)"
+                className="mt-(--space-4) grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-(--space-3)"
               >
                 {state.seats.map((seat) => {
                   const style = statusStyle(seat.status);
@@ -197,79 +194,6 @@ export function SeatMap({
             </>
           ))}
       </div>
-
-      {venueMap.status === "loading" && (
-        <Notice tone="info" className="self-start">
-          Cargando mapa del recinto…
-        </Notice>
-      )}
-      {venueMap.status === "error" && (
-        <Notice tone="danger" className="self-start">
-          No se pudo cargar el mapa del recinto.
-        </Notice>
-      )}
-      {venueMap.status === "idle" && (
-        <Notice tone="info" className="self-start">
-          Este recinto no tiene un mapa disponible.
-        </Notice>
-      )}
-      {venueMap.status === "success" && (
-        <figure className="self-start overflow-hidden rounded-lg border border-line bg-surface-100 p-(--space-4)">
-          <figcaption className="mb-(--space-3) text-label text-ink">
-            Mapa del recinto
-          </figcaption>
-          <svg
-            role="img"
-            aria-label="Mapa del recinto con escenario, zonas y asientos"
-            viewBox="0 0 1000 1000"
-            className="h-auto w-full"
-          >
-            <rect
-              width="1000"
-              height="1000"
-              rx="24"
-              fill="var(--surface-000)"
-            />
-            <polygon
-              points={venueMap.map.stage.outline
-                .map(({ x, y }) => `${x * 1000},${y * 1000}`)
-                .join(" ")}
-              fill="var(--surface-200)"
-              stroke="var(--brand)"
-              strokeWidth="8"
-              strokeLinejoin="round"
-            />
-            {venueMap.map.zones.map((zone) => (
-              <polygon
-                key={zone.id}
-                points={zone.outline
-                  .map(({ x, y }) => `${x * 1000},${y * 1000}`)
-                  .join(" ")}
-                fill="var(--accent)"
-                fillOpacity="0.18"
-                stroke="var(--accent)"
-                strokeWidth="4"
-                strokeLinejoin="round"
-              >
-                <title>{zone.name}</title>
-              </polygon>
-            ))}
-            {venueMap.map.seats.map((seat) => (
-              <circle
-                key={seat.id}
-                cx={seat.position.x * 1000}
-                cy={seat.position.y * 1000}
-                r="7"
-                fill="var(--ink-muted)"
-              >
-                <title>
-                  {seat.row ? `${seat.row} - ${seat.label}` : seat.label}
-                </title>
-              </circle>
-            ))}
-          </svg>
-        </figure>
-      )}
     </section>
   );
 }

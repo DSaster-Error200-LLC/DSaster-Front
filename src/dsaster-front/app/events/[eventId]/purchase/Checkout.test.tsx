@@ -134,6 +134,7 @@ async function goToPayment(user = userEvent.setup(), strict = false) {
   await user.click(
     await screen.findByRole("checkbox", { name: /A-1, Disponible/ }),
   );
+  await user.click(screen.getByRole("button", { name: "Reservar 1 asiento" }));
   const continueButton = screen.getByRole("button", {
     name: "Continuar al pago",
   });
