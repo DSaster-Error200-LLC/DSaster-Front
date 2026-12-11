@@ -1,5 +1,5 @@
 import { AxiosError } from "axios";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@/api/search";
@@ -154,6 +154,17 @@ async function waitForHeldSeats() {
   });
   await waitFor(() => expect(continueButton).toBeEnabled());
   return continueButton;
+}
+
+/**
+ * Finishes the oldest pending booking request and lets the hook run its
+ * follow-up work before the next assertion.
+ */
+async function settleNextRequest(pending: (() => void)[]) {
+  await act(async () => {
+    pending.shift()?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 describe("seat selection and reservation", () => {
@@ -449,6 +460,54 @@ describe("seat selection and reservation", () => {
     expect(
       screen.getByRole("button", { name: "Cambiar a A-1 y A-5" }),
     ).toBeInTheDocument();
+  });
+
+  it("releases held seats one at a time so the purchase is never changed twice at once", async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    await pickSeat(user, "A-1");
+    await pickSeat(user, "A-2");
+    await user.click(
+      screen.getByRole("button", { name: "Reservar 2 asientos" }),
+    );
+    await waitForHeldSeats();
+    release.mockClear();
+
+    const pendingReleases: (() => void)[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    release.mockImplementation(() => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      return new Promise<void>((resolve) => {
+        pendingReleases.push(() => {
+          inFlight -= 1;
+          resolve();
+        });
+      });
+    });
+
+    await user.click(await seatCheckbox("A-1"));
+    await user.click(await seatCheckbox("A-2"));
+    await user.click(screen.getByRole("button", { name: "Soltar asientos" }));
+
+    // BookingService answers SESSION_CONFLICT when two requests change the
+    // same purchase at once, so the second release waits for the first one.
+    await waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+    expect(release).toHaveBeenCalledWith(event.id, "seat-1");
+
+    await settleNextRequest(pendingReleases);
+
+    await waitFor(() => expect(release).toHaveBeenCalledTimes(2));
+    expect(release).toHaveBeenCalledWith(event.id, "seat-2");
+
+    await settleNextRequest(pendingReleases);
+
+    expect(
+      await screen.findByText("Has soltado tus asientos"),
+    ).toBeInTheDocument();
+    expect(maxInFlight).toBe(1);
   });
 
   it("releases the seats it already held when one hold in the batch fails", async () => {

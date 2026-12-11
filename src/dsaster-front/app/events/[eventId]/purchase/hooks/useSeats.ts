@@ -343,17 +343,11 @@ export function useSeats(eventId: string, onSessionExpired?: () => void) {
   }
 
   async function reserveBatch(ids: readonly string[]): Promise<BatchResult> {
-    const results = await Promise.allSettled(
-      ids.map((id) => reserveSeat(eventId, id)),
-    );
-    return summarizeBatch(ids, results);
+    return runSeatCalls(ids, (id) => reserveSeat(eventId, id));
   }
 
   async function releaseBatch(ids: readonly string[]): Promise<BatchResult> {
-    const results = await Promise.allSettled(
-      ids.map((id) => releaseSeat(eventId, id)),
-    );
-    return summarizeBatch(ids, results);
+    return runSeatCalls(ids, (id) => releaseSeat(eventId, id));
   }
 
   async function refreshSeats() {
@@ -433,6 +427,30 @@ function summarizeBatch(
   });
 
   return { succeeded, failed };
+}
+
+/**
+ * Runs one seat mutation at a time and waits for it to finish before starting
+ * the next one. BookingService answers SESSION_CONFLICT when two requests change
+ * the same purchase at the same time, so a batch must never send them in
+ * parallel. A failure does not stop the batch: the caller needs every outcome
+ * to decide whether to roll back or restore seats.
+ */
+async function runSeatCalls(
+  ids: readonly string[],
+  call: (id: string) => Promise<unknown>,
+): Promise<BatchResult> {
+  const results: PromiseSettledResult<unknown>[] = [];
+
+  for (const id of ids) {
+    try {
+      results.push({ status: "fulfilled", value: await call(id) });
+    } catch (reason) {
+      results.push({ status: "rejected", reason });
+    }
+  }
+
+  return summarizeBatch(ids, results);
 }
 
 function labelsFor(
