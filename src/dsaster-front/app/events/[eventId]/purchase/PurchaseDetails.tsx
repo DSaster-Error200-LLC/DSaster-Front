@@ -6,7 +6,7 @@ import { formatEventDate } from "@/app/lib/date";
 
 interface PurchaseDetailsProps {
   readonly event: Event;
-  readonly onContinue: () => void;
+  readonly onContinue: (total: number) => void;
   readonly onSessionExpired: () => void;
 }
 

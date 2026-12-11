@@ -278,6 +278,7 @@ describe("seat selection and reservation", () => {
 
     await user.click(continueButton);
     expect(onContinue).toHaveBeenCalledOnce();
+    expect(onContinue).toHaveBeenCalledWith(101);
   });
 
   it("switches seats by reserving the new ones before releasing the old ones", async () => {

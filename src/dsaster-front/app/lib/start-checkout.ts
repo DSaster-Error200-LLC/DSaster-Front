@@ -7,7 +7,11 @@ export interface Buyer {
 }
 
 export type StartCheckoutResult =
-  | { readonly status: "success"; readonly expiresAt: string }
+  | {
+      readonly status: "success";
+      readonly expiresAt: string;
+      readonly purchaseId: string;
+    }
   | { readonly status: "error"; readonly message: string };
 
 const GENERIC_MESSAGE = "No se pudo iniciar la compra. Inténtalo de nuevo.";
@@ -27,7 +31,11 @@ export async function startCheckout(
       name: buyer.fullName,
       email: buyer.email,
     });
-    return { status: "success", expiresAt: response.expiresAt };
+    return {
+      status: "success",
+      expiresAt: response.expiresAt,
+      purchaseId: response.purchaseId,
+    };
   } catch (error) {
     return { status: "error", message: messageFor(error) };
   }

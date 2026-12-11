@@ -83,9 +83,11 @@ function futureExpiry(): string {
 }
 
 beforeEach(() => {
-  start
-    .mockReset()
-    .mockResolvedValue({ status: "success", expiresAt: futureExpiry() });
+  start.mockReset().mockResolvedValue({
+    status: "success",
+    expiresAt: futureExpiry(),
+    purchaseId: "00000000-0000-4000-8000-000000000000",
+  });
   getSeats.mockReset().mockResolvedValue({ status: "success", seats: [] });
   getMap.mockReset().mockResolvedValue(venueMap);
   reserve.mockReset().mockResolvedValue({
@@ -124,7 +126,7 @@ async function goToPayment(user = userEvent.setup(), strict = false) {
         eventSeatId: "ticket-1",
         seatNumber: "A-1",
         status: SeatStatus.Available,
-        price: 0,
+        price: 65.5,
       },
     ],
   });
@@ -277,6 +279,7 @@ describe("Checkout", () => {
     start.mockResolvedValue({
       status: "success",
       expiresAt: "2000-01-01T00:00:00Z",
+      purchaseId: "00000000-0000-4000-8000-000000000000",
     });
     render(<Checkout event={event} />);
 
@@ -297,7 +300,7 @@ describe("Checkout", () => {
     await fillCard(user, "4242 4242 4242 4242");
 
     expect(
-      await screen.findByRole("heading", { name: "¡Listo!" }),
+      await screen.findByRole("heading", { name: "¡Ya estás dentro!" }),
     ).toBeInTheDocument();
     expect(authorize).toHaveBeenCalledWith(
       "pay_tok_1",
@@ -306,8 +309,14 @@ describe("Checkout", () => {
     );
     expect(pay).toHaveBeenCalledOnce();
     expect(currentStep()).toHaveTextContent("Listo");
-    expect(screen.getByText("TK-0123456789abcdef")).toBeInTheDocument();
-    expect(screen.getByText("Fila A · Asiento A-1")).toBeInTheDocument();
+    expect(screen.getByText(/US\$65\.50/)).toBeInTheDocument();
+    expect(screen.getByText(/con la tarjeta terminada en/)).toBeInTheDocument();
+    expect(screen.getByText("4242")).toBeInTheDocument();
+    expect(screen.getByText("A-1")).toBeInTheDocument();
+    expect(screen.getByText("ORD-0000-0000")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Volver al evento" }),
+    ).toHaveAttribute("href", `/events/${event.id}`);
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
   });
 
@@ -377,7 +386,7 @@ describe("Checkout", () => {
 
     await fillCard(user, "4242424242424242");
     expect(
-      await screen.findByRole("heading", { name: "¡Listo!" }),
+      await screen.findByRole("heading", { name: "¡Ya estás dentro!" }),
     ).toBeInTheDocument();
     const [first, second] = authorize.mock.calls.map((call) => call[2]);
     expect(first).not.toBe(second);
@@ -408,7 +417,7 @@ describe("Checkout", () => {
     );
     await fillCard(user, "4242424242424242");
 
-    await screen.findByRole("heading", { name: "¡Listo!" });
+    await screen.findByRole("heading", { name: "¡Ya estás dentro!" });
     expect(pay.mock.calls[0][0]).toBe(pay.mock.calls[1][0]);
   });
 });

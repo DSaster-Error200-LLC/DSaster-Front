@@ -28,7 +28,10 @@ import {
 
 interface PaymentDetailsProps {
   readonly event: Event;
-  readonly onPaid: (tickets: readonly TicketResponse[]) => void;
+  readonly onPaid: (
+    tickets: readonly TicketResponse[],
+    cardLast4: string,
+  ) => void;
   readonly onSessionExpired: () => void;
 }
 
@@ -167,10 +170,11 @@ export default function PaymentDetails({
     if (firstInvalid) return inputs[firstInvalid].focus();
 
     setStatus("pending");
+    const cardNumberDigits = cardDigits(inputs.cardNumber.value);
     const authorization = await authorizeCard(
       token,
       {
-        number: cardDigits(inputs.cardNumber.value),
+        number: cardNumberDigits,
         expiry: inputs.cardExpiry.value.trim(),
         cvv: inputs.cardCvv.value.trim(),
       },
@@ -185,8 +189,9 @@ export default function PaymentDetails({
     if (authorization.status === "error") return fail(authorization.message);
 
     const payment = await payPurchase(payKey);
-    if (payment.status === "success") onPaid(payment.tickets);
-    else if (payment.status === "expired") onSessionExpired();
+    if (payment.status === "success") {
+      onPaid(payment.tickets, cardNumberDigits.slice(-4));
+    } else if (payment.status === "expired") onSessionExpired();
     else fail(payment.message);
   }
 

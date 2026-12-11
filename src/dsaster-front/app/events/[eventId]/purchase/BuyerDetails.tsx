@@ -14,7 +14,7 @@ import { startCheckout } from "@/app/lib/start-checkout";
 
 interface BuyerDetailsProps {
   readonly event: Event;
-  readonly onContinue: (expiresAt: string) => void;
+  readonly onContinue: (expiresAt: string, purchaseId: string) => void;
 }
 
 interface FieldErrors {
@@ -61,7 +61,7 @@ export default function BuyerDetails({
     const buyer = { fullName: fullName.value, email: email.value };
     const result = await startCheckout(event.id, buyer);
     if (result.status === "success") {
-      onContinue(result.expiresAt);
+      onContinue(result.expiresAt, result.purchaseId);
     } else {
       setErrorMessage(result.message);
       setStatus("error");

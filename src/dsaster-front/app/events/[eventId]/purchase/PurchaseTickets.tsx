@@ -1,63 +1,126 @@
-import { Icon } from "@dsaster/ui";
+import { formatMoney } from "@dsaster/ui";
 import type { TicketResponse } from "@/api/booking";
 import type { Event } from "@/api/search";
 import ButtonLink from "@/app/components/ButtonLink";
 import { formatEventDate } from "@/app/lib/date";
+import { formatSeatList } from "@/app/lib/seat-labels";
 
 interface PurchaseTicketsProps {
   readonly event: Event;
   readonly tickets: readonly TicketResponse[];
+  readonly total: number;
+  readonly cardLast4: string;
+  readonly orderId: string;
 }
 
-function seatLabel({ row, seatNumber }: TicketResponse): string {
-  return row ? `Fila ${row} · Asiento ${seatNumber}` : `Asiento ${seatNumber}`;
+function ticketSeatLabel({ row, seatNumber }: TicketResponse): string {
+  // The API may send the full label ("A-1") or only the seat ("6") with the
+  // row beside it. Show one readable label either way.
+  if (row && !seatNumber.startsWith(row)) return `${row}${seatNumber}`;
+  return seatNumber;
+}
+
+function orderReference(orderId: string): string | null {
+  const compact = orderId.replaceAll("-", "").toUpperCase();
+  if (compact.length < 8) return null;
+  return `ORD-${compact.slice(0, 4)}-${compact.slice(4, 8)}`;
 }
 
 export default function PurchaseTickets({
   event,
   tickets,
+  total,
+  cardLast4,
+  orderId,
 }: Readonly<PurchaseTicketsProps>) {
   const { day, month, time } = formatEventDate(event.date);
+  const seats = formatSeatList(tickets.map(ticketSeatLabel));
+  const order = orderReference(orderId);
 
   return (
-    <article className="mx-auto max-w-xl px-6 py-12">
-      <h1 className="text-display-l uppercase text-ink">¡Listo!</h1>
-      <p className="mt-3 text-body text-ink-muted">
-        {tickets.length === 1
-          ? "Tu compra se completó. Esta es tu entrada."
-          : `Tu compra se completó. Estas son tus ${tickets.length} entradas.`}
+    <article className="mx-auto w-full max-w-4xl px-6 py-12 text-center">
+      <h1 className="text-balance text-display-l uppercase text-ink sm:text-display-xl">
+        ¡Ya estás dentro!
+      </h1>
+      <p className="mx-auto mt-(--space-3) max-w-2xl text-body text-ink-muted">
+        Has pagado{" "}
+        <strong className="font-semibold text-ink">
+          {formatMoney(total, "USD")}
+        </strong>{" "}
+        con la tarjeta terminada en{" "}
+        <strong className="font-semibold text-ink">{cardLast4}</strong>.
       </p>
 
-      <ul className="mt-8 grid gap-(--space-4)" aria-label="Tus entradas">
-        {tickets.map((ticket) => (
-          <li
-            key={ticket.ticketCode}
-            data-theme="paper"
-            className="grid gap-(--space-2) rounded-(--radius-md) border border-line bg-surface-000 p-(--space-5) text-ink"
-          >
-            <h2 className="wrap-break-word text-heading-m">{event.name}</h2>
-            <p className="text-body text-ink-muted">{event.artist}</p>
-            <p className="flex items-center gap-(--space-2) text-body text-ink-muted">
-              <Icon name="calendar" size={14} />
-              <time dateTime={event.date}>
-                {day} {month}, {time}
-              </time>
-            </p>
-            <p className="flex items-center gap-(--space-2) text-body">
-              <Icon name="map-pin" size={14} />
-              {event.venue.name}, {event.venue.location}
-            </p>
-            <p className="text-body font-semibold">{seatLabel(ticket)}</p>
-            <p className="border-t border-dashed border-line pt-(--space-2) font-mono text-mono-m break-all">
-              {ticket.ticketCode}
-            </p>
-          </li>
-        ))}
-      </ul>
+      <article
+        aria-label="Tus entradas"
+        className="relative mx-auto mt-(--space-6) grid w-full max-w-3xl overflow-visible rounded-(--radius-lg) bg-brand text-left text-on-brand md:grid-cols-[minmax(0,1fr)_9.5rem]"
+      >
+        <div className="p-(--space-5) sm:p-(--space-6)">
+          <h2 className="text-balance text-display-l uppercase leading-none">
+            {event.name}
+          </h2>
+          <p className="mt-(--space-2) text-body-s font-semibold opacity-80">
+            {event.artist}
+          </p>
+          <p className="mt-(--space-3) text-body font-semibold">
+            {day} {month} · {time} · {event.venue.name}, {event.venue.location}
+          </p>
 
-      <ButtonLink href="/" variant="secondary" block className="mt-8">
-        Volver al inicio
-      </ButtonLink>
+          <div className="mt-(--space-4) flex flex-wrap gap-x-(--space-6) gap-y-(--space-3) border-t border-dashed border-on-brand/40 pt-(--space-4)">
+            <div>
+              <p className="font-mono text-[11px] uppercase tracking-[0.08em]">
+                Asientos
+              </p>
+              <p className="mt-(--space-1) font-mono text-body font-semibold">
+                {seats}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="relative flex flex-col items-center justify-center gap-(--space-4) border-t border-dashed border-on-brand/40 p-(--space-4) text-center md:border-l md:border-t-0">
+          <span
+            aria-hidden="true"
+            className="absolute -left-2.5 -top-2.5 hidden size-5 rounded-full bg-surface-000 md:block"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-2.5 -left-2.5 hidden size-5 rounded-full bg-surface-000 md:block"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute -left-2.5 -top-2.5 size-5 rounded-full bg-surface-000 md:hidden"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute -right-2.5 -top-2.5 size-5 rounded-full bg-surface-000 md:hidden"
+          />
+          {order && (
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.08em]">
+                Pedido
+              </p>
+              <p className="mt-(--space-1) font-mono text-[12px] font-semibold">
+                {order}
+              </p>
+            </div>
+          )}
+          <div>
+            <p className="text-display-numeral leading-none">
+              {tickets.length}
+            </p>
+            <p className="mt-(--space-1) font-mono text-[10px] uppercase tracking-[0.08em]">
+              {tickets.length === 1 ? "Entrada" : "Entradas"}
+            </p>
+          </div>
+        </div>
+      </article>
+
+      <div className="mt-(--space-5) flex justify-center">
+        <ButtonLink href={`/events/${event.id}`} variant="secondary">
+          Volver al evento
+        </ButtonLink>
+      </div>
     </article>
   );
 }

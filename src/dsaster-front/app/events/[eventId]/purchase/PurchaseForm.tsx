@@ -17,7 +17,7 @@ import { formatSeatList, seatCountLabel } from "@/app/lib/seat-labels";
 
 interface PurchaseFormProps {
   readonly event: Event;
-  readonly onContinue: () => void;
+  readonly onContinue: (total: number) => void;
   readonly onSessionExpired: () => void;
 }
 
@@ -162,7 +162,7 @@ export default function PurchaseForm({
                 size="lg"
                 block
                 iconRight="chevron-right"
-                onClick={onContinue}
+                onClick={() => onContinue(total)}
                 disabled={seats.busy !== null}
               >
                 Continuar al pago

@@ -22,6 +22,9 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [tickets, setTickets] = useState<readonly TicketResponse[]>([]);
+  const [purchaseId, setPurchaseId] = useState("");
+  const [orderTotal, setOrderTotal] = useState(0);
+  const [cardLast4, setCardLast4] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
 
   // The previous step unmounts, so move focus to the new one instead of losing it.
@@ -57,8 +60,9 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
         {step === 0 && (
           <BuyerDetails
             event={event}
-            onContinue={(nextExpiresAt) => {
+            onContinue={(nextExpiresAt, nextPurchaseId) => {
               setExpiresAt(nextExpiresAt);
+              setPurchaseId(nextPurchaseId);
               setStep(1);
             }}
           />
@@ -66,15 +70,19 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
         {step === 1 && (
           <PurchaseDetails
             event={event}
-            onContinue={() => setStep(2)}
+            onContinue={(total) => {
+              setOrderTotal(total);
+              setStep(2);
+            }}
             onSessionExpired={returnToDetails}
           />
         )}
         {step === 2 && (
           <PaymentDetails
             event={event}
-            onPaid={(paidTickets) => {
+            onPaid={(paidTickets, last4) => {
               setTickets(paidTickets);
+              setCardLast4(last4);
               // The purchase is done: stop the session countdown.
               setExpiresAt(null);
               setStep(3);
@@ -82,7 +90,15 @@ export default function Checkout({ event }: Readonly<CheckoutProps>) {
             onSessionExpired={returnToDetails}
           />
         )}
-        {step === 3 && <PurchaseTickets event={event} tickets={tickets} />}
+        {step === 3 && (
+          <PurchaseTickets
+            event={event}
+            tickets={tickets}
+            total={orderTotal}
+            cardLast4={cardLast4}
+            orderId={purchaseId}
+          />
+        )}
       </div>
     </>
   );

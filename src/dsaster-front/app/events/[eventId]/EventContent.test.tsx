@@ -75,9 +75,11 @@ beforeEach(() => {
   getDetails.mockReset();
   getSeats.mockReset().mockResolvedValue({ status: "success", seats: [] });
   getMap.mockReset().mockResolvedValue(venueMap);
-  vi.mocked(startCheckout)
-    .mockReset()
-    .mockResolvedValue({ status: "success", expiresAt: futureExpiry() });
+  vi.mocked(startCheckout).mockReset().mockResolvedValue({
+    status: "success",
+    expiresAt: futureExpiry(),
+    purchaseId: "00000000-0000-4000-8000-000000000000",
+  });
   reserve.mockReset().mockResolvedValue({
     seatNumber: "A-1",
     expiresAt: futureExpiry(),
