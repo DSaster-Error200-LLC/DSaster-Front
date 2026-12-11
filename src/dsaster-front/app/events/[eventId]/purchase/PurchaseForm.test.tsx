@@ -145,9 +145,11 @@ describe("seat selection and reservation", () => {
   it("loads and renders the map for the event venue", async () => {
     let requestedVenueId: string | undefined;
     let hasRequestSignal = false;
+    let requestBaseURL: string | undefined;
     getMap.mockImplementationOnce((venueId, _params, options) => {
       requestedVenueId = venueId;
       hasRequestSignal = options?.signal !== undefined;
+      requestBaseURL = options?.baseURL;
       return Promise.resolve(venueMap);
     });
     renderForm();
@@ -158,6 +160,7 @@ describe("seat selection and reservation", () => {
 
     expect(requestedVenueId).toBe(event.venue.id);
     expect(hasRequestSignal).toBe(true);
+    expect(requestBaseURL).toBe("");
     expect(map.querySelectorAll("polygon")).toHaveLength(2);
     expect(map.querySelectorAll("circle")).toHaveLength(1);
     expect(map.querySelector("polygon")?.getAttribute("points")).toBe(
