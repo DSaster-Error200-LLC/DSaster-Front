@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
-import { startPurchase } from "@/api/booking";
+import { startPurchase, type ErrorResponse } from "@/api/booking";
+import { FULL_NAME_TOO_LONG, INVALID_EMAIL } from "@/app/lib/buyer-validation";
 
 export interface Buyer {
   readonly fullName: string;
@@ -11,6 +12,11 @@ export type StartCheckoutResult =
       readonly status: "success";
       readonly expiresAt: string;
       readonly purchaseId: string;
+    }
+  | {
+      readonly status: "invalid";
+      readonly fullName?: string;
+      readonly email?: string;
     }
   | { readonly status: "error"; readonly message: string };
 
@@ -37,13 +43,24 @@ export async function startCheckout(
       purchaseId: response.purchaseId,
     };
   } catch (error) {
+    if (isAxiosError<ErrorResponse>(error) && error.response?.status === 400) {
+      // Booking keys errors by JSON field: `name` and `email`.
+      const errors = error.response.data?.errors ?? {};
+      if (errors.name || errors.email) {
+        return {
+          status: "invalid",
+          fullName: errors.name ? FULL_NAME_TOO_LONG : undefined,
+          email: errors.email ? INVALID_EMAIL : undefined,
+        };
+      }
+    }
     return { status: "error", message: messageFor(error) };
   }
 }
 
 /**
  * Maps the documented POST /purchase failures to a message the buyer can act on.
- * 400 is not mapped: the form already validates name and email before sending.
+ * A 400 on name or email is returned as field errors by `startCheckout`.
  */
 function messageFor(error: unknown): string {
   if (!isAxiosError(error)) return GENERIC_MESSAGE;

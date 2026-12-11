@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Event } from "@/api/search";
 import ButtonLink from "@/app/components/ButtonLink";
 import {
@@ -40,6 +40,14 @@ export default function BuyerDetails({
     "No se pudo iniciar la compra. Inténtalo de nuevo.",
   );
   const isPending = status === "pending";
+  // Inputs are disabled while pending: focus a server-rejected field once re-enabled.
+  const focusAfterPendingRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isPending) return;
+    focusAfterPendingRef.current?.focus();
+    focusAfterPendingRef.current = null;
+  }, [isPending]);
 
   async function submit() {
     const fullName = fullNameRef.current;
@@ -62,6 +70,10 @@ export default function BuyerDetails({
     const result = await startCheckout(event.id, buyer);
     if (result.status === "success") {
       onContinue(result.expiresAt, result.purchaseId);
+    } else if (result.status === "invalid") {
+      setErrors({ fullName: result.fullName, email: result.email });
+      focusAfterPendingRef.current = result.fullName ? fullName : email;
+      setStatus("idle");
     } else {
       setErrorMessage(result.message);
       setStatus("error");
